@@ -3,14 +3,19 @@ package ingest
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/csconfederation/fragg-3.0/engine/fact"
+
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
+	"google.golang.org/protobuf/proto"
 )
 
 type recorder struct {
@@ -152,5 +157,85 @@ func TestRunStopsOnSinkError(t *testing.T) {
 	}
 	if _, ok := r.facts[len(r.facts)-1].(fact.RoundEnd); !ok {
 		t.Errorf("facts continued after the sink error: last is %T", r.facts[len(r.facts)-1])
+	}
+}
+
+// rankDemo is a minimal demo holding one rank update message. The CI demos have none: only Valve's do.
+func rankDemo(t *testing.T, updates ...*msg.CCSUsrMsg_ServerRankUpdate_RankUpdate) []byte {
+	t.Helper()
+	marshal := func(m proto.Message) []byte {
+		b, err := proto.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	var bits []bool
+	put := func(v uint64, n int) {
+		for i := range n {
+			bits = append(bits, v>>i&1 == 1)
+		}
+	}
+	// A packet holds each message as its type (a 6+8 bit ubitint), its size and its bytes.
+	typ := uint64(msg.ECstrike15UserMessages_CS_UM_ServerRankUpdate)
+	put(typ&15|32, 6)
+	put(typ>>4, 8)
+	body := marshal(&msg.CCSUsrMsg_ServerRankUpdate{RankUpdate: updates})
+	for _, b := range append(binary.AppendUvarint(nil, uint64(len(body))), body...) {
+		put(uint64(b), 8)
+	}
+	packet := make([]byte, (len(bits)+7)/8)
+	for i, b := range bits {
+		if b {
+			packet[i/8] |= 1 << (i % 8)
+		}
+	}
+	demo := append([]byte("PBDEMS2\x00"), make([]byte, 8)...)
+	frame := func(cmd msg.EDemoCommands, payload []byte) {
+		demo = binary.AppendUvarint(demo, uint64(cmd))
+		demo = binary.AppendUvarint(demo, 0) // tick
+		demo = binary.AppendUvarint(demo, uint64(len(payload)))
+		demo = append(demo, payload...)
+	}
+	frame(msg.EDemoCommands_DEM_FileHeader, marshal(&msg.CDemoFileHeader{DemoFileStamp: proto.String("PBDEMS2")}))
+	frame(msg.EDemoCommands_DEM_Packet, marshal(&msg.CDemoPacket{Data: packet}))
+	return append(binary.AppendUvarint(demo, uint64(msg.EDemoCommands_DEM_Stop)), 0)
+}
+
+func TestRankUpdate(t *testing.T) {
+	update := func(account, old, new, wins, typ int32) *msg.CCSUsrMsg_ServerRankUpdate_RankUpdate {
+		return &msg.CCSUsrMsg_ServerRankUpdate_RankUpdate{AccountId: &account, RankOld: &old, RankNew: &new, NumWins: &wins, RankTypeId: &typ}
+	}
+	demo := rankDemo(t, update(1, 15000, 15300, 20, 11), update(0, 1, 2, 3, 11), update(-1, 0, 0, 4, 12))
+	const base = 76561197960265728
+	want := []fact.Fact{
+		fact.RankUpdate{Steam64: base + 1, Type: 11, Old: 15000, New: 15300, Wins: 20},
+		fact.RankUpdate{Steam64: base + 1<<32 - 1, Type: 12, Wins: 4}, // an account ID past int32
+	}
+	ranks := func(r *recorder) (out []fact.Fact) {
+		for _, f := range r.facts {
+			if _, ok := f.(fact.RankUpdate); ok {
+				out = append(out, f)
+			}
+		}
+		return out
+	}
+	r := &recorder{}
+	if term, err := Run(context.Background(), bytes.NewReader(demo), r); err != nil || term.Kind != fact.Clean {
+		t.Fatalf("terminal %+v, sink error %v", term, err)
+	}
+	if got := ranks(r); !slices.Equal(got, want) {
+		t.Errorf("ranks %+v, want %+v", got, want)
+	}
+
+	stop := errors.New("stop")
+	r = &recorder{stop: func(f fact.Fact) error {
+		if _, ok := f.(fact.RankUpdate); ok {
+			return stop
+		}
+		return nil
+	}}
+	if _, err := Run(context.Background(), bytes.NewReader(demo), r); !errors.Is(err, stop) || len(ranks(r)) != 1 {
+		t.Errorf("sink error %v after %d ranks, want stop after 1", err, len(ranks(r)))
 	}
 }

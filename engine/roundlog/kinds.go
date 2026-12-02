@@ -18,7 +18,7 @@ var kinds = func() map[string]reflect.Type {
 		fact.RoundEnd{}, fact.ScoreUpdated{}, fact.RoundEndOfficial{}, fact.Kill{}, fact.Hurt{}, fact.Flashed{},
 		fact.BombPlanted{}, fact.BombDefused{}, fact.BombExplode{}, fact.GrenadeThrow{}, fact.TeamChange{},
 		fact.PlayerInfo{}, fact.Connect{}, fact.Disconnect{}, fact.Footstep{}, fact.GamePhase{},
-		fact.WinPanelMatch{}} {
+		fact.WinPanelMatch{}, fact.RankUpdate{}} {
 		m[reflect.TypeOf(f).Name()] = reflect.TypeOf(f)
 	}
 	return m

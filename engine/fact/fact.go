@@ -194,6 +194,14 @@ const GamePhaseEnded = 5
 // WinPanelMatch is the end-of-match win panel.
 type WinPanelMatch struct{ Tick int }
 
+// RankUpdate is a player's matchmaking rank before and after the match, as the game sent it (seen at
+// the end of Valve matches). Type is the mode (7 Wingman, 11 Premier, 12 Competitive). A rank of 0 is
+// unranked or absent. Wins is the win count after the match.
+type RankUpdate struct {
+	Steam64              uint64 `json:",string"`
+	Type, Old, New, Wins int
+}
+
 func (Header) fact()           {}
 func (ServerInfo) fact()       {}
 func (RoundStart) fact()       {}
@@ -216,6 +224,7 @@ func (BombPlanted) fact()      {}
 func (BombDefused) fact()      {}
 func (BombExplode) fact()      {}
 func (GrenadeThrow) fact()     {}
+func (RankUpdate) fact()       {}
 
 // Sink receives facts in order. A non-nil error stops the parse; the ingest returns it.
 type Sink interface {

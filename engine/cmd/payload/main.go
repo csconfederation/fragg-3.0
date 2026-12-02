@@ -30,6 +30,9 @@ func main() {
 	p, res, err := payload.Run(context.Background(), f)
 	if res != nil {
 		status["outcome"], status["reason"] = res.Outcome.String(), res.Reason
+		if len(res.Ranks) > 0 {
+			status["ranks"] = res.Ranks
+		}
 	}
 	if err != nil {
 		status["error"] = err.Error()

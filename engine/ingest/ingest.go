@@ -47,6 +47,16 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 	p.RegisterNetMessageHandler(func(m *msg.CSVCMsg_ServerInfo) {
 		emit(fact.ServerInfo{Map: m.GetMapName()})
 	})
+	// The raw message: demoinfocs' RankUpdate event has no rank type.
+	p.RegisterNetMessageHandler(func(m *msg.CCSUsrMsg_ServerRankUpdate) {
+		for _, u := range m.GetRankUpdate() {
+			if u.GetAccountId() == 0 {
+				continue // no player
+			}
+			emit(fact.RankUpdate{Steam64: common.ConvertSteamID32To64(uint32(u.GetAccountId())),
+				Type: int(u.GetRankTypeId()), Old: int(u.GetRankOld()), New: int(u.GetRankNew()), Wins: int(u.GetNumWins())})
+		}
+	})
 	p.RegisterEventHandler(func(events.RoundStart) {
 		emit(fact.RoundStart{Tick: tick(), RoundsPlayed: gs.TotalRoundsPlayed()})
 	})

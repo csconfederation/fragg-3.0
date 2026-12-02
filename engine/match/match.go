@@ -88,6 +88,9 @@ type Result struct {
 	Map         string
 	// HeaderMatchID is the match ID in the server name, 0 if none (D11).
 	HeaderMatchID int
+	// Ranks are the demo's rank updates in order, repeats included. Not in the payload: Stats rejects
+	// a field it doesn't know.
+	Ranks []fact.RankUpdate
 }
 
 // Stats computes stats over the lifecycle (engine/round's Deriver). Match calls it after updating its
@@ -188,6 +191,7 @@ type Match struct {
 	panel               bool            // the win panel was seen
 	lurkClock           int             // the tick of the last lurk-cadence frame
 	mapName, serverName string
+	ranks               []fact.RankUpdate
 	err                 *InvariantError
 }
 
@@ -292,6 +296,8 @@ func (m *Match) Fact(f fact.Fact) error {
 	case fact.ServerInfo:
 		m.mapName = f.Map
 		return m.collect(f)
+	case fact.RankUpdate:
+		m.ranks = append(m.ranks, f)
 	case fact.RoundStart:
 		m.roundStartedAt = f.Tick
 	case fact.Frame:
@@ -709,7 +715,7 @@ func (m *Match) Finish(t fact.Terminal) (*Result, error) {
 		return nil, t.Err
 	}
 
-	res := &Result{Map: m.mapName, WinnerClan: m.winnerClan, TotalRounds: m.totalRounds, Scores: maps.Clone(m.teams)}
+	res := &Result{Map: m.mapName, WinnerClan: m.winnerClan, TotalRounds: m.totalRounds, Scores: maps.Clone(m.teams), Ranks: m.ranks}
 	if g := headerMatchID.FindStringSubmatch(m.serverName); g != nil {
 		res.HeaderMatchID, _ = strconv.Atoi(g[1])
 	}

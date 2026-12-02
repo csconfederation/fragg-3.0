@@ -1,8 +1,10 @@
 package match
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -159,6 +161,78 @@ func regulation(s *sim, alphaLoses int) {
 		}
 		s.play(w)
 	}
+}
+
+// Rank updates are kept in order and change nothing else, even mid-round; the stats never see them.
+func TestRanks(t *testing.T) {
+	ranks := []fact.RankUpdate{{Steam64: 1, Type: 11, Old: 15000, New: 15300, Wins: 20}, {Steam64: 2, Type: 11}, {Steam64: 1, Type: 11}}
+	play := func(withRanks bool) (*Result, []string) {
+		s := newSim()
+		s.play("Alpha")
+		s.open()
+		if withRanks {
+			s.add(ranks[0]) // mid-round
+		}
+		s.end("Alpha", true)
+		for i := 0; i < 11; i++ {
+			if i == 10 {
+				s.open()
+				s.end("Alpha", false)
+				s.gameEnded()
+				break
+			}
+			s.play("Alpha")
+		}
+		if withRanks {
+			s.add(ranks[1], ranks[2])
+		}
+		rec := &rankSpy{t: t}
+		m := New(rec)
+		for _, f := range s.facts {
+			if err := m.Fact(f); err != nil {
+				t.Fatal(err)
+			}
+		}
+		res, err := m.Finish(fact.Terminal{End: fact.Snapshot{Tick: s.tick + 500, RoundsPlayed: s.played}})
+		want(t, res, err, Ended, 13)
+		return res, rec.log
+	}
+	plain, plainLog := play(false)
+	res, log := play(true)
+	if plain.Ranks != nil || !slices.Equal(res.Ranks, ranks) {
+		t.Errorf("ranks %+v and %+v, want none and %+v", plain.Ranks, res.Ranks, ranks)
+	}
+	if !maps.Equal(res.Scores, plain.Scores) || res.Reason != plain.Reason || res.WinnerClan != plain.WinnerClan || !slices.Equal(log, plainLog) {
+		t.Errorf("ranks changed the match: %+v %v, want %+v %v", res, log, plain, plainLog)
+	}
+
+	u := newSim() // a demo that stops early still has the ranks it carried
+	u.play("Alpha")
+	u.add(ranks[0])
+	res, err := u.run(t, fact.Terminal{Kind: fact.Truncated})
+	want(t, res, err, Unfinished, 1)
+	if !slices.Equal(res.Ranks, ranks[:1]) {
+		t.Errorf("unfinished ranks %+v", res.Ranks)
+	}
+
+	// A Steam64 is past what a JSON number holds exactly.
+	b, err := json.Marshal(fact.RankUpdate{Steam64: 76561197960265729})
+	if err != nil || !strings.Contains(string(b), `"76561197960265729"`) {
+		t.Errorf("%s, %v", b, err)
+	}
+}
+
+// rankSpy fails if the stats are handed a rank update.
+type rankSpy struct {
+	recorder
+	t *testing.T
+}
+
+func (c *rankSpy) Event(e Event) error {
+	if _, ok := e.Fact.(fact.RankUpdate); ok {
+		c.t.Error("a rank update reached the stats")
+	}
+	return c.recorder.Event(e)
 }
 
 func TestDecidedWin(t *testing.T) {

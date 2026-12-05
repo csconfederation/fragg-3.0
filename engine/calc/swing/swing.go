@@ -151,9 +151,7 @@ func (s *state) win(w round.Win) {
 	s.t.SetEquip(te, cte)
 	s.t.advanceClock(w.Tick)
 	alive := aliveSet(survivors)
-	if w.Event < s.r.Commit {
-		s.creditClockDrift(w.Tick, alive)
-	}
+	s.creditClockDrift(w.Tick, alive)
 	s.clockActive = false
 	s.applyLedger(s.t.ApplyRoundResidual(re.Winner, s.context(alive), maxDamage))
 	s.t.FinalizeRound()
@@ -192,7 +190,7 @@ func (s *state) event(e *round.Event) {
 				s.applyLedger(s.t.RecordBombPlant(f.Player.Steam64, s.context(aliveSet(e.Alive)), f.Tick))
 				s.clockActive = true
 				s.previousClock = s.t.roundState.TimeRemaining
-				if m := s.rows[f.Player.Steam64]; !f.Player.IsBot && m != nil && m.side == fact.SideT {
+				if m := s.rows[f.Player.Steam64]; m != nil && m.side == fact.SideT {
 					s.planter = f.Player.Steam64
 				}
 			}

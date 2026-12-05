@@ -6,7 +6,7 @@ import (
 
 	"github.com/csconfederation/fragg-3.0/rating/probability"
 
-	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/common"
+	"github.com/csconfederation/fragg-3.0/engine/fact"
 )
 
 func TestAllocateKillEventZeroSum(t *testing.T) {
@@ -18,8 +18,8 @@ func TestAllocateKillEventZeroSum(t *testing.T) {
 	kill := &KillEvent{
 		KillerID:            100,
 		VictimID:            200,
-		KillerSide:          common.TeamTerrorists,
-		VictimSide:          common.TeamCounterTerrorists,
+		KillerSide:          fact.SideT,
+		VictimSide:          fact.SideCT,
 		KillerEquip:         5000,
 		VictimEquip:         5000,
 		TotalDamageToVictim: 100,
@@ -55,8 +55,8 @@ func TestAllocateKillEventExitFragIgnored(t *testing.T) {
 	kill := &KillEvent{
 		KillerID:   100,
 		VictimID:   200,
-		KillerSide: common.TeamTerrorists,
-		VictimSide: common.TeamCounterTerrorists,
+		KillerSide: fact.SideT,
+		VictimSide: fact.SideCT,
 	}
 
 	event, result := allocator.AllocateKillEvent(state, KillAllocationInput{
@@ -77,8 +77,8 @@ func TestAllocateKillEventHealthReductionRedistributes(t *testing.T) {
 	kill := &KillEvent{
 		KillerID:    100,
 		VictimID:    200,
-		KillerSide:  common.TeamTerrorists,
-		VictimSide:  common.TeamCounterTerrorists,
+		KillerSide:  fact.SideT,
+		VictimSide:  fact.SideCT,
 		KillerEquip: 5000,
 		VictimEquip: 5000,
 	}
@@ -108,7 +108,7 @@ func TestAllocateTradeReallocation(t *testing.T) {
 	engine := probability.NewDefaultEngine()
 	allocator := NewPoolAllocator(engine, DefaultConfig())
 
-	allocs := allocator.AllocateTradeReallocation(200, common.TeamCounterTerrorists, -0.08, []uint64{201, 202})
+	allocs := allocator.AllocateTradeReallocation(200, fact.SideCT, -0.08, []uint64{201, 202})
 	total := sumAllocs(allocs)
 	if math.Abs(total) > 0.005 {
 		t.Fatalf("trade reallocation should be zero-sum, total=%f", total)
@@ -150,4 +150,21 @@ func amountForPlayer(allocs []PlayerSwingAllocation, steamID uint64) float64 {
 		}
 	}
 	return total
+}
+
+// A kill whose table value doesn't move swings nothing but still counts toward ecoAdjustedKills.
+func TestAllocateKillEventZeroPoolKeepsAdjustedKill(t *testing.T) {
+	tables := probability.DefaultTables()
+	flat := map[probability.Situation]float64{}
+	for s := range tables.Situations {
+		flat[s] = 0.5
+	}
+	tables.Situations, tables.MapOffsets = flat, nil
+	allocator := NewPoolAllocator(probability.NewEngine(tables), DefaultConfig())
+	kill := &KillEvent{KillerID: 100, VictimID: 200, KillerSide: fact.SideT, VictimSide: fact.SideCT,
+		KillerEquip: 1000, VictimEquip: 5000, KillerDamageDealt: 100, TotalDamageToVictim: 100}
+	_, result := allocator.AllocateKillEvent(probability.NewRoundState(5, 5, "de_dust2"), KillAllocationInput{Kill: kill})
+	if result.RawSwing != 0 || result.EcoMultiplier <= 0 {
+		t.Fatalf("zero pool: got %+v, want no swing and a positive eco multiplier", result)
+	}
 }

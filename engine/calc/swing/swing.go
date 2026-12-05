@@ -28,16 +28,14 @@ type member struct {
 }
 
 type state struct {
-	r       *round.Round
-	t       *SwingTracker
-	rows    map[uint64]*member
-	members map[uint64]bool // the round's rows, bots too: the deriver's membership
+	r    *round.Round
+	t    *SwingTracker
+	rows map[uint64]*member
 }
 
 // Calc writes each player's row.Swing.
 func Calc(r *round.Round, out *row.Round) {
-	s := &state{r: r, t: NewSwingTrackerWithConfig(ratingswing.DefaultConfig()), rows: map[uint64]*member{},
-		members: map[uint64]bool{}}
+	s := &state{r: r, t: NewSwingTrackerWithConfig(ratingswing.DefaultConfig()), rows: map[uint64]*member{}}
 	s.open()
 	wins := r.WinList()
 	next := 0
@@ -65,15 +63,13 @@ func (s *state) seconds(tick int) float64 {
 // open is the oracle's BeginRound: the rows of the round's humans, alive counts and economy.
 func (s *state) open() {
 	r := s.r
-	tCount, ctCount, tEquip, ctEquip := 0, 0, 0, 0
+	tEquip, ctEquip := 0, 0
 	for _, side := range []fact.Side{fact.SideT, fact.SideCT} {
 		for _, p := range r.Roster.Members(r.Open, side) {
 			switch p.Side {
 			case fact.SideT:
-				tCount++
 				tEquip += p.EquipValue
 			case fact.SideCT:
-				ctCount++
 				ctEquip += p.EquipValue
 			}
 			if !p.IsBot {
@@ -81,18 +77,8 @@ func (s *state) open() {
 			}
 		}
 	}
-	for id := range r.OpenMembers {
-		s.members[id] = true
-	}
 	s.t.ResetRound(min(r.InitT, 5), min(r.InitCT, 5), r.Map, r.Open.Tick)
-	tAvg, ctAvg := 0.0, 0.0
-	if tCount > 0 {
-		tAvg = float64(tEquip) / float64(tCount)
-	}
-	if ctCount > 0 {
-		ctAvg = float64(ctEquip) / float64(ctCount)
-	}
-	s.t.SetEconomyFromValues(tAvg, ctAvg)
+	s.t.SetEquip(tEquip, ctEquip)
 }
 
 // row is steam's row, or a scratch row nobody reads.
@@ -128,6 +114,26 @@ func (s *state) context(alive map[uint64]bool) map[uint64]ratingswing.PlayerRoun
 	return players
 }
 
+// alive counts ps by side and sums their equipment values, as probtables' reads do.
+func alive(ps []fact.Player) (t, ct, tEquip, ctEquip int) {
+	for _, p := range ps {
+		switch p.Side {
+		case fact.SideT:
+			t, tEquip = t+1, tEquip+p.EquipValue
+		case fact.SideCT:
+			ct, ctEquip = ct+1, ctEquip+p.EquipValue
+		}
+	}
+	return t, ct, tEquip, ctEquip
+}
+
+// read sets the state a WP read sees: e's alive counts before it and the equipment of e.Alive.
+func (s *state) read(e *round.Event) {
+	_, _, te, cte := alive(e.Alive)
+	s.t.SetAlive(e.Before.TAlive, e.Before.CTAlive)
+	s.t.SetEquip(te, cte)
+}
+
 func aliveSet(ps []fact.Player) map[uint64]bool {
 	alive := map[uint64]bool{}
 	for _, p := range ps {
@@ -136,36 +142,24 @@ func aliveSet(ps []fact.Player) map[uint64]bool {
 	return alive
 }
 
-// win is the oracle's FinalizeRound: the residual swing from where the Win's RoundEnd left the round.
-// The members alive are its snapshot's, less the deaths counted before the Win takes effect.
+// win is the oracle's FinalizeRound: the residual swing from where the Win's RoundEnd left the round,
+// with its survivors.
 func (s *state) win(w round.Win) {
-	e := s.r.Events[w.Event]
-	re := e.Fact.(fact.RoundEnd)
+	re := s.r.Events[w.Event].Fact.(fact.RoundEnd)
 	if re.Snapshot.Warmup {
 		return
 	}
-	deaths, members := map[uint64]int{}, maps.Clone(s.members)
-	for _, c := range s.r.Events[:w.At] {
-		if c.Join != nil && !c.Dropped {
-			members[c.Join.Steam64] = true
-		}
-		if k, ok := c.Fact.(fact.Kill); ok && c.Victim {
-			deaths[round.Actor(k.Victim)]++
-		}
-	}
-	alive := map[uint64]bool{}
-	for _, side := range []fact.Side{fact.SideT, fact.SideCT} {
-		for _, p := range e.Roster.Members(re.Snapshot, side) {
-			if members[p.Steam64] && p.Alive && deaths[round.Actor(&p)] == 0 {
-				alive[p.Steam64] = true
-			}
-		}
-	}
+	survivors := s.r.Survivors(w)
 	maxDamage := 0
 	for _, m := range s.rows {
 		maxDamage = max(maxDamage, m.damage)
 	}
-	s.applyLedger(s.t.ApplyRoundResidual(re.Winner, s.context(alive), maxDamage))
+	// The residual reads the round's end: its survivors, their equipment, the clock at the win.
+	ta, cta, te, cte := alive(survivors)
+	s.t.SetAlive(ta, cta)
+	s.t.SetEquip(te, cte)
+	s.t.advanceClock(w.Tick)
+	s.applyLedger(s.t.ApplyRoundResidual(re.Winner, s.context(aliveSet(survivors)), maxDamage))
 	s.t.FinalizeRound()
 }
 
@@ -174,7 +168,6 @@ func (s *state) event(e *round.Event) {
 		return
 	}
 	if e.Join != nil {
-		s.members[e.Join.Steam64] = true
 		if _, ok := s.rows[e.Join.Steam64]; !ok && !e.Join.IsBot {
 			s.rows[e.Join.Steam64] = &member{side: e.Join.Side}
 		}
@@ -197,13 +190,19 @@ func (s *state) event(e *round.Event) {
 		}
 	case fact.BombPlanted:
 		if f.Player != nil {
+			s.read(e)
 			s.row(f.Player.Steam64).planted = true
-			s.applyLedger(s.t.RecordBombPlant(f.Player.Steam64, s.context(aliveSet(e.Alive)), f.Tick))
+			if e.Before.Phase == round.PrePlant { // a plant after the round is decided swings nothing
+				s.applyLedger(s.t.RecordBombPlant(f.Player.Steam64, s.context(aliveSet(e.Alive)), f.Tick))
+			}
 		}
 	case fact.BombDefused:
 		if f.Player != nil {
+			s.read(e)
 			s.row(f.Player.Steam64).defused = true
-			s.applyLedger(s.t.RecordBombDefuse(f.Player.Steam64, s.context(aliveSet(e.Alive)), f.Tick))
+			if e.Before.Phase == round.PostPlant {
+				s.applyLedger(s.t.RecordBombDefuse(f.Player.Steam64, s.context(aliveSet(e.Alive)), f.Tick))
+			}
 		}
 	}
 	s.t.SetAlive(e.After.TAlive, e.After.CTAlive)
@@ -236,6 +235,13 @@ func (s *state) kill(f fact.Kill, e *round.Event) {
 			killer.ttkKills++
 		}
 		if e.Victim {
+			// The before-state: e.Alive is after the kill, so the victim's equipment goes back on.
+			s.read(e)
+			if victim.Side == fact.SideT {
+				s.t.roundState.TEquip += victim.EquipValue
+			} else {
+				s.t.roundState.CTEquip += victim.EquipValue
+			}
 			var losing []uint64
 			for _, p := range e.Alive {
 				if !p.IsBot && p.Side == victim.Side {
@@ -266,6 +272,10 @@ func (s *state) kill(f fact.Kill, e *round.Event) {
 	}
 	if e.Victim && !swung { // a team kill, suicide or world death: the victim's advantage slots and damage go
 		s.t.RecordDeath(f.Victim.Steam64, f.Victim.Side)
+	}
+	if e.Victim { // after any death, equipment re-syncs to the players alive
+		_, _, te, cte := alive(e.Alive)
+		s.t.SetEquip(te, cte)
 	}
 	if e.FlashAssisted {
 		s.row(e.FlashAssister).flashAssists++

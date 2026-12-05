@@ -52,7 +52,8 @@ type Context struct {
 	Expected, Victim, Killer, Enemy, Assist bool
 	// BombIgnored is a bomb kill or hurt that doesn't count (D10).
 	BombIgnored bool
-	// Alive is the members alive after a kill or bomb event, bots included (see Alive).
+	// Alive is the members alive after a kill or bomb event, or at a sampled Frame, bots included
+	// (see Alive).
 	Alive []fact.Player
 	// Flash is a blind that counts (CSC's): an enemy's flash over 1 s on an alive player, past the
 	// overlap guard (the player isn't already blind for longer). Blind is the player's flash state
@@ -149,6 +150,34 @@ func (r *Round) WinAt(i int) (Win, bool) {
 		w, ok = c, true
 	}
 	return w, ok
+}
+
+// Survivors is the members alive when w takes effect, T then CT: its RoundEnd snapshot's, less the
+// deaths counted before w.At.
+func (r *Round) Survivors(w Win) []fact.Player {
+	e := r.Events[w.Event]
+	members, deaths := map[uint64]bool{}, map[uint64]int{}
+	for id := range r.OpenMembers {
+		members[id] = true
+	}
+	for _, c := range r.Events[:w.At] {
+		if c.Join != nil && !c.Dropped {
+			members[c.Join.Steam64] = true
+		}
+		if k, ok := c.Fact.(fact.Kill); ok && c.Victim {
+			deaths[Actor(k.Victim)]++
+		}
+	}
+	var out []fact.Player
+	s := e.Fact.(fact.RoundEnd).Snapshot
+	for _, side := range []fact.Side{fact.SideT, fact.SideCT} {
+		for _, p := range e.Roster.Members(s, side) {
+			if members[p.Steam64] && p.Alive && deaths[Actor(&p)] == 0 {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
 }
 
 // Disconnected is who left before the commit (D44). Combined with "no counted death" it is a player
@@ -339,6 +368,10 @@ func (d *Deriver) Event(e match.Event) error {
 			c.Alive = d.Alive(e.Roster, f.Snapshot)
 		case fact.BombDefused:
 			c.Alive = d.Alive(e.Roster, f.Snapshot)
+		case fact.Frame:
+			if e.Sample != nil {
+				c.Alive = d.Alive(e.Roster, *e.Sample)
+			}
 		}
 		if err := d.checks(e, c); err != nil {
 			return err

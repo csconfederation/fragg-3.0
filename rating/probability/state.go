@@ -1,10 +1,6 @@
 package probability
 
-import (
-	"fmt"
-
-	"github.com/csconfederation/fragg-3.0/engine/fact"
-)
+import "github.com/csconfederation/fragg-3.0/engine/fact"
 
 // EconomyCategory represents equipment value tiers for probability calculations.
 type EconomyCategory int
@@ -53,14 +49,14 @@ func CategorizeEquipment(equipValue float64) EconomyCategory {
 
 // RoundState represents the current state of a round for probability calculations.
 type RoundState struct {
-	TAlive        int             // Number of terrorists alive (0-5)
-	CTAlive       int             // Number of CTs alive (0-5)
-	BombPlanted   bool            // Whether the bomb has been planted
-	BombDefused   bool            // Whether the bomb has been defused
-	TimeRemaining float64         // Seconds remaining in the round
-	TEconomy      EconomyCategory // T side average economy category
-	CTEconomy     EconomyCategory // CT side average economy category
-	Map           string          // Map name (de_dust2, de_inferno, etc.)
+	TAlive        int     // Number of terrorists alive (Situation() clamps to 0-5)
+	CTAlive       int     // Number of CTs alive (Situation() clamps to 0-5)
+	BombPlanted   bool    // Whether the bomb has been planted
+	BombDefused   bool    // Whether the bomb has been defused
+	TimeRemaining float64 // Seconds left on the round clock, or on the bomb clock once planted
+	TEquip        int     // Equipment value of the Ts alive, summed
+	CTEquip       int     // Equipment value of the CTs alive, summed
+	Map           string  // Map name (de_dust2, de_inferno, etc.)
 }
 
 // NewRoundState creates a new RoundState with initial values.
@@ -70,9 +66,7 @@ func NewRoundState(tAlive, ctAlive int, mapName string) *RoundState {
 		CTAlive:       ctAlive,
 		BombPlanted:   false,
 		BombDefused:   false,
-		TimeRemaining: 115.0, // Default round time
-		TEconomy:      EcoRifle,
-		CTEconomy:     EcoRifle,
+		TimeRemaining: RoundTimeSeconds,
 		Map:           mapName,
 	}
 }
@@ -85,28 +79,34 @@ func (s *RoundState) Clone() *RoundState {
 		BombPlanted:   s.BombPlanted,
 		BombDefused:   s.BombDefused,
 		TimeRemaining: s.TimeRemaining,
-		TEconomy:      s.TEconomy,
-		CTEconomy:     s.CTEconomy,
+		TEquip:        s.TEquip,
+		CTEquip:       s.CTEquip,
 		Map:           s.Map,
 	}
 }
 
-// RecordDeath updates the state when a player dies.
-func (s *RoundState) RecordDeath(side fact.Side) {
+// RecordDeath removes a player of side, and their equipment value, from the state.
+func (s *RoundState) RecordDeath(side fact.Side, equip int) {
 	if side == fact.SideT {
-		if s.TAlive > 0 {
-			s.TAlive--
-		}
+		s.TAlive = max(s.TAlive-1, 0)
+		s.TEquip = max(s.TEquip-equip, 0)
 	} else if side == fact.SideCT {
-		if s.CTAlive > 0 {
-			s.CTAlive--
-		}
+		s.CTAlive = max(s.CTAlive-1, 0)
+		s.CTEquip = max(s.CTEquip-equip, 0)
 	}
 }
 
-// SetBombPlanted marks the bomb as planted.
+// The round clock from the open, and the C4 fuse: from the plant, TimeRemaining is the bomb clock.
+const (
+	RoundTimeSeconds = 115.0
+	BombTimerSeconds = 40.0
+)
+
+// SetBombPlanted marks the bomb as planted and starts the bomb clock. Keeping the round clock
+// valued a late plant as if the bomb had seconds left (Core-planning#760).
 func (s *RoundState) SetBombPlanted() {
 	s.BombPlanted = true
+	s.TimeRemaining = BombTimerSeconds
 }
 
 // SetBombDefused marks the bomb as defused.
@@ -120,10 +120,4 @@ func (s *RoundState) SetTimeRemaining(seconds float64) {
 		seconds = 0
 	}
 	s.TimeRemaining = seconds
-}
-
-// stateKeyFromComponents builds a state key from individual components.
-// Format: "5v4_none" or "3v2_planted"
-func stateKeyFromComponents(tAlive, ctAlive int, bombStatus string) string {
-	return fmt.Sprintf("%dv%d_%s", tAlive, ctAlive, bombStatus)
 }

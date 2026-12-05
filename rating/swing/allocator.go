@@ -1,7 +1,6 @@
 package swing
 
 import (
-	"log"
 	"maps"
 	"math"
 	"slices"
@@ -81,13 +80,11 @@ func (a *PoolAllocator) AllocateKillEvent(
 	probBefore := a.engine.GetWinProbability(stateBefore, kill.KillerSide)
 
 	stateAfter := stateBefore.Clone()
-	stateAfter.RecordDeath(kill.VictimSide)
+	stateAfter.RecordDeath(kill.VictimSide, int(kill.VictimEquip))
 	probAfter := a.engine.GetWinProbability(stateAfter, kill.KillerSide)
 
 	rawDelta := probAfter - probBefore
-	if rawDelta < 0 {
-		log.Printf("swing: negative kill delta clamped to 0 (killerSide=%v victimSide=%v before=%.4f after=%.4f tAlive=%d ctAlive=%d planted=%v)",
-			kill.KillerSide, kill.VictimSide, probBefore, probAfter, stateBefore.TAlive, stateBefore.CTAlive, stateBefore.BombPlanted)
+	if rawDelta < 0 { // routine: removing a low-equipment victim raises its side's per-alive economy
 		rawDelta = 0
 	}
 	if input.ExitFragScale > 0 && input.ExitFragScale < 1 {
@@ -98,12 +95,11 @@ func (a *PoolAllocator) AllocateKillEvent(
 	pool := math.Abs(rawDelta)
 	event.NegativePool = pool
 
-	if pool <= 0 {
-		return event, KillSwingResult{}
-	}
-
 	duelWinRate := a.engine.GetDuelWinRate(kill.KillerEquip, kill.VictimEquip)
 	killerEcoWeight := a.killerEconomyWeight(duelWinRate)
+	if pool <= 0 { // no swing, but the kill still counts toward ecoAdjustedKills
+		return event, a.buildKillSwingResult(0, killerEcoWeight)
+	}
 	victimEcoWeight := a.victimEconomyWeight(duelWinRate)
 
 	positiveAllocs := a.allocateKillPositivePool(kill, pool, killerEcoWeight)

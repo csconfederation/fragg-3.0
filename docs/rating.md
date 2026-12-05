@@ -49,69 +49,55 @@ Before any swing can be calculated, the engine answers: *“What is this team’
 
 | Input | Source | Effect |
 |-------|--------|--------|
-| `TAlive`, `CTAlive` | Players alive at round start / after each death | Primary lookup key (e.g. `5v4_none`) |
-| `BombPlanted` | Bomb plant event | Switches to `*_planted` table; time adjustments apply |
-| `BombDefused` | Defuse event | Round effectively over for CT |
-| `TEconomy`, `CTEconomy` | Average team equipment value at round start | Tier difference adjusts probability |
-| `Map` | Demo map name | Map-specific T-side bias |
-| `TimeRemaining` | Only when bomb is planted | Lower time → more T advantage |
+| `TAlive`, `CTAlive` | `engine/round` alive counts at each read | Table key |
+| `BombPlanted` | Bomb plant event | Table key; the clock switches to the 40 s bomb clock |
+| `BombDefused` | Defuse event | Decided: CT win |
+| `TimeRemaining` | Round clock from the open (115 s), bomb clock after the plant (40 s) | Table key, in thirds |
+| `TEquip`, `CTEquip` | Equipment value of each side's players alive, re-read at every read | Table key, per alive player |
+| `Map` | Demo map name | Logit offset |
 
-Equipment is categorized into tiers:
+The state is re-read at every point swing reads win probability, the same points
+`engine/cmd/probtables` records for fitting:
 
-| Category | Equipment value |
-|----------|-----------------|
-| Starter pistol | $0–999 |
-| Upgraded pistol | $1000–1999 |
-| SMG | $2000–3499 |
-| Rifle | $3500–4749 |
-| AWP | $4750+ |
+| Read | Alive | Equipment | Clock |
+|---|---|---|---|
+| Round open | open members | open members | 115 s |
+| Kill before / after | the kill's before / after counts | players alive, the victim's value added back before / taken off after | at the kill |
+| Plant before / after | unchanged | players alive | before: round clock; after: 40 s |
+| Defuse before | unchanged | players alive | bomb clock |
+| Round end (residual) | the round end's survivors | the survivors' | at the win tick |
 
-### Win probability formula
+After every death the equipment re-syncs to the players alive. A sixth player after a join stays
+counted until a death (the table key clamps alive to 5). A plant or defuse after the round is
+decided swings nothing, as the collector skips it. A kill whose delta floors at 0 swings nothing
+but still adds its duel weight to `ecoAdjustedKills`.
 
-For a given side:
+### Win probability
 
 ```
-T_win_prob = base_table[T_alive v CT_alive, bomb_status]
-           × economy_multiplier(T_econ - CT_econ)
-           × map_factor
-           × time_multiplier   (only if bomb planted)
+if decided: T_win_prob = 1 or 0
+else:       T_win_prob = situation_table[situation(state)]
+            T_win_prob = sigmoid(logit(T_win_prob) + map_offset[map])   // maps with an offset
 
-side_win_prob = T_win_prob           (if T)
-              = 1 - T_win_prob       (if CT)
-
-clamped to [0.01, 0.99]
+side_win_prob = T_win_prob (T) or 1 - T_win_prob (CT)
 ```
 
-A decided round skips all of this: a defuse or the last T dying without a plant is a CT win (T 0.0),
-the last CT dying a T win (T 1.0). Otherwise a multiplier below 1 could rate the state after the
-last kill below the one before it.
+A decided round never reads the table: a defuse or the last T dying without a plant is a CT win (T
+0.0), the last CT dying a T win (T 1.0). Ts all dead with the bomb planted is the defuse race, a
+table read.
 
-**Economy multiplier** (T econ tier minus CT econ tier):
+**Situation** (`rating/probability/situation.go`):
 
-| Diff | Multiplier |
-|------|------------|
-| +4 | 1.20 |
-| +3 | 1.15 |
-| +2 | 1.10 |
-| +1 | 1.05 |
-| 0 | 1.00 |
-| −1 | 0.95 |
-| −2 | 0.90 |
-| −3 | 0.85 |
-| −4 | 0.80 |
+| Field | Values |
+|---|---|
+| `TAlive`, `CTAlive` | 0–5 (a sixth player counts as five) |
+| `Planted` | before / after the plant |
+| `Time` | thirds of the round clock before the plant (<38.3 s, <76.7 s, later), of the bomb clock after (<13.3 s, <26.7 s, later) |
+| `TEcon`, `CTEcon` | equipment per alive player: low / mid / high. T: <2,420 / <3,900; CT: <2,837.5 / <4,200. A side with nobody alive is low. |
 
-**Map factor:** `map_T_win_rate / map_baseline`, where `map_baseline` (0.489) is the all-maps T win rate the base table already carries (see [Map T-side win rates](#map-t-side-win-rates) below).
-
-**Time multiplier** (bomb planted only):
-
-| Time remaining | Multiplier |
-|----------------|------------|
-| ≤ 5s | ×1.15 |
-| ≤ 10s | ×1.08 |
-| ≤ 20s | ×1.03 |
-| > 20s | ×1.00 |
-
-If a state key is missing from the lookup tables, the engine falls back to a ratio-based estimate (see `rating/probability/tables.go`).
+There are 1,395 non-decided situations, and every one has a cell. Nothing else adjusts or clamps the
+value. Removing a low-equipment victim can raise its side's per-alive equipment, so a kill can lower
+the killer side's win probability; the allocator floors that kill's delta at 0.
 
 ---
 
@@ -182,7 +168,7 @@ positive_pool = pool
 negative_pool = pool
 ```
 
-The state update is: one player dies on the victim’s side (`TAlive` or `CTAlive` decrements).
+The state update is: one player dies on the victim’s side (`TAlive` or `CTAlive` decrements), and their equipment value comes off that side’s sum.
 
 ### Kills — positive pool (benefiting side)
 
@@ -553,9 +539,9 @@ DuelSwing = EcoKillValue - EcoDeathValue   // legacy-style eco point totals
 | ADR | Linear adjustment vs baseline 75 |
 | KAST | Asymmetric linear adjustment vs baseline 72% |
 | KPR/DPR | Optional exponential nudge (config) |
-| Equipment tier at round start | Shapes win-prob lookups for all events |
-| Map | Scales all win-prob calculations |
-| Bomb timer | Scales win-prob when bomb is planted |
+| Economy | Each side's equipment per alive player (low/mid/high), re-read at every event, is a table key |
+| Map | A per-map logit offset on the table value |
+| Clock | The round-clock third before the plant, the bomb-clock third after it, is a table key |
 
 ### Expected rating shifts vs old model
 
@@ -571,49 +557,42 @@ DuelSwing = EcoKillValue - EcoDeathValue   // legacy-style eco point totals
 
 ---
 
-## Probability tables (`rating/probability/tables_data.go`)
+## Probability tables
 
-Measured on 6,388 CSC S18–S21 league (BO1/BO3, playoffs) and Combine maps: 140,335 rounds and 986,908
-kills, with `engine/cmd/probtables` (Core-planning#305). Each cell's sample (wins / total) is the
-comment beside it in the source. `EnforceMonotonicity` runs after the base table loads.
+### Situation table (`rating/probability/situation_data.go`)
 
-### Base win probabilities — no bomb planted
+Generated by Core-planning `probt-tools/wpgen.py` (Core-planning#760; don't edit by hand) from
+`engine/cmd/probtables` reads of 6,388 CSC S18–S21 league (BO1/BO3, playoffs) and Combine maps. The
+unit is the 4 s `sample` reads, one per round per situation: 1,012,858 rows from 140,322 rounds.
 
-T-side win probability by alive counts. Rows = T alive, columns = CT alive.
+- A cell is `(T wins + 1) / (n + 2)` over the rounds that reached it. Below 30 rounds it backs off:
+  drop time, then economy, then alive × plant. The coarser levels count sample rows, so a round that
+  reaches a coarse cell through several full situations counts once for each (the weighting the
+  grading used). The comment beside each cell gives wins/n and the
+  level used.
+- Monotonicity per (time, economy) slice: a CT dying never lowers P(T), a T dying never raises it
+  (down to 0 Ts planted), and a plant at the same alive counts and economy never lowers it.
+- Graded before shipping (5-fold match-grouped CV on S18–S20, then S21 read once): log loss 0.4384
+  on S21 against 0.4567 for the previous model refit the same way (gain +0.0183, 95% CI +0.0169 to
+  +0.0196).
 
-| T \ CT | 5 | 4 | 3 | 2 | 1 | 0 |
-|--------|------|------|------|------|------|------|
-| **5** | 0.489 | 0.707 | 0.887 | 0.978 | 0.999 | – |
-| **4** | 0.298 | 0.510 | 0.748 | 0.927 | 0.994 | – |
-| **3** | 0.129 | 0.281 | 0.513 | 0.782 | 0.964 | – |
-| **2** | 0.028 | 0.090 | 0.228 | 0.487 | 0.816 | – |
-| **1** | 0.002 | 0.009 | 0.038 | 0.135 | 0.416 | – |
-| **0** | – | – | – | – | – | – |
+5v5 at the open (round clock early), P(T) by economy (rows T, columns CT):
 
-Notes:
+| T \ CT | low | mid | high |
+|---|---|---|---|
+| **low** | 0.516 | 0.106 | 0.184 |
+| **mid** | 0.891 | 0.451 | 0.382 |
+| **high** | 0.812 | 0.570 | 0.471 |
 
-- `–`: a decided round never reads the table. The last CT dying is a T win (1.0), the last T dying
-  without a plant a CT win (0.0), before any adjustment.
+### Map offsets
 
-### Base win probabilities — bomb planted
-
-| T \ CT | 5 | 4 | 3 | 2 | 1 | 0 |
-|--------|------|------|------|------|------|------|
-| **5** | 0.770 | 0.859 | 0.947 | 0.994 | 0.999 | – |
-| **4** | 0.511 | 0.666 | 0.852 | 0.969 | 0.998 | – |
-| **3** | 0.236 | 0.407 | 0.651 | 0.881 | 0.988 | – |
-| **2** | 0.065 | 0.147 | 0.338 | 0.644 | 0.916 | – |
-| **1** | 0.002 | 0.027 | 0.084 | 0.272 | 0.631 | – |
-| **0** | 0.000 | 0.004 | 0.009 | 0.043 | 0.243 | – |
-
-Notes:
-
-- `–`: decided (all CTs dead), T win.
-- `0v5`–`0v1`: measured — the defuse race after the last T dies.
+Per-map logit offset on the table (0 for a map under 1,000 rounds; maps not listed read the table
+as is): de_ancient −0.065, de_anubis +0.035, de_cache +0.027, de_dust2 +0.076, de_inferno +0.138,
+de_mirage −0.052, de_nuke −0.031, de_overpass −0.093, de_train −0.127.
 
 ### Duel win rates
 
-Attacker win probability by equipment category. Rows = attacker, columns = defender. Mirror
+Attacker win probability by equipment category (each player’s own value: starter pistol <$1,000, upgraded pistol <$2,000, SMG <$3,500, rifle <$4,750, AWP $4,750+). Rows = attacker, columns = defender. Mirror
 matchups are fixed at 0.500.
 
 | Attacker ↓ / Defender → | Starter pistol | Upgraded pistol | SMG | Rifle | AWP |
@@ -625,26 +604,6 @@ matchups are fixed at 0.500.
 | **AWP** | 0.738 | 0.659 | 0.602 | 0.537 | 0.500 |
 
 These values drive `GetDuelWinRate()` and therefore killer/victim **economy weights** on each kill (weights in the zero-sum allocator, not pool multipliers).
-
-### Map T-side win rates
-
-Round-level T win rate per map. Used as `map_factor = value / map_baseline`; `MapBaseline` = 0.489 (68571 / 140335, all maps).
-
-| Map | T win rate | Sample (T wins / total) | Map factor (÷ 0.489) |
-|-----|------------|-------------------------|---------------------|
-| de_ancient | 0.489 | 11568 / 23633 | 1.000 |
-| de_anubis | 0.515 | 7871 / 15287 | 1.053 |
-| de_cache | 0.489 | 2269 / 4560 | 1.000 |
-| de_dust2 | 0.508 | 10020 / 19712 | 1.039 |
-| de_inferno | 0.500 | 9588 / 19170 | 1.022 |
-| de_mirage | 0.472 | 10828 / 22946 | 0.965 |
-| de_nuke | 0.467 | 9024 / 19317 | 0.955 |
-| de_overpass | 0.476 | 5637 / 11833 | 0.973 |
-| de_train | 0.456 | 1766 / 3877 | 0.933 |
-
-Maps not in this table default to `MapBaseline` (factor **1.00**).
-
-**de_cache** has few rounds next to the other maps. It is measured like the other maps, then pulled toward 1.00 (user, 2026-11-21): `f = 1 + (raw − 1) · n / (n + N_med)`, where `raw` is its measured factor, `n` its rounds and `N_med` the median rounds of the other maps; `|f − 1|` is capped at `0.5 · |raw − 1|`, and `f` is 1.00 when raw's 95% CI includes 1.00. Current: raw 1.018 (95% CI 0.988–1.047), n 4,560, N_med 19,244, f = 1.000.
 
 ---
 

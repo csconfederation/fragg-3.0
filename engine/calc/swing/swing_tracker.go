@@ -18,13 +18,7 @@ type SwingTracker struct {
 	cfg              swing.Config
 	tickRate         float64
 	lastClockTick    int
-	bombTimer        float64
 }
-
-const (
-	roundTimeSeconds        = 115.0
-	defaultBombTimerSeconds = 40.0
-)
 
 // NewSwingTrackerWithConfig creates a swing tracker with the given config.
 func NewSwingTrackerWithConfig(cfg swing.Config) *SwingTracker {
@@ -36,14 +30,12 @@ func NewSwingTrackerWithConfig(cfg swing.Config) *SwingTracker {
 		advantageTracker: NewAdvantageTracker(),
 		cfg:              cfg,
 		tickRate:         float64(fact.TickRate),
-		bombTimer:        defaultBombTimerSeconds,
 	}
 }
 
 // ResetRound clears state for a new round and starts the round clock at startTick.
 func (st *SwingTracker) ResetRound(tAlive, ctAlive int, mapName string, startTick int) {
 	st.roundState = probability.NewRoundState(tAlive, ctAlive, mapName)
-	st.roundState.SetTimeRemaining(roundTimeSeconds)
 	st.lastClockTick = startTick
 	st.ledger = swing.NewRoundSwingLedger()
 	st.damageTracker.Reset()
@@ -62,12 +54,11 @@ func (st *SwingTracker) advanceClock(currentTick int) {
 	st.lastClockTick = currentTick
 }
 
-// SetAlive sets the alive counts the probabilities read; engine/round counts them (#591). Clamped
-// to 0-5: a miscount (a sixth player after a join) mustn't reach the table fallback's division by
-// the total, whose NaN breaks the payload's JSON.
+// SetAlive sets the alive counts the probabilities read; engine/round counts them (#591). A sixth
+// player after a join stays counted, so a death leaves five: Situation() clamps, as the collector does.
 func (st *SwingTracker) SetAlive(tAlive, ctAlive int) {
 	if st.roundState != nil {
-		st.roundState.TAlive, st.roundState.CTAlive = min(max(tAlive, 0), 5), min(max(ctAlive, 0), 5)
+		st.roundState.TAlive, st.roundState.CTAlive = max(tAlive, 0), max(ctAlive, 0)
 	}
 }
 
@@ -81,11 +72,10 @@ func (st *SwingTracker) RecordDeath(victimID uint64, victimSide fact.Side) {
 	st.damageTracker.ClearVictimData(victimID)
 }
 
-// SetEconomyFromValues sets economy from equipment values.
-func (st *SwingTracker) SetEconomyFromValues(tAvgEquip, ctAvgEquip float64) {
+// SetEquip sets each side's summed equipment value of the players alive.
+func (st *SwingTracker) SetEquip(tEquip, ctEquip int) {
 	if st.roundState != nil {
-		st.roundState.TEconomy = probability.CategorizeEquipment(tAvgEquip)
-		st.roundState.CTEconomy = probability.CategorizeEquipment(ctAvgEquip)
+		st.roundState.TEquip, st.roundState.CTEquip = tEquip, ctEquip
 	}
 }
 
@@ -229,10 +219,7 @@ func (st *SwingTracker) RecordBombPlant(
 	event, _ := st.allocator.AllocateObjectiveEvent(
 		st.roundState,
 		st.engine.CalculateBombPlantSwing,
-		func(s *probability.RoundState) {
-			s.SetBombPlanted()
-			s.SetTimeRemaining(st.bombTimer)
-		},
+		func(s *probability.RoundState) { s.SetBombPlanted() },
 		input,
 	)
 	st.ledger.RecordEvent(event)

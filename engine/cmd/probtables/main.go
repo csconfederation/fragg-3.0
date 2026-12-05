@@ -1,8 +1,8 @@
-// Command probtables runs the engine over a demo and records, for its committed rounds, what swing's
-// probability tables are built from (rating/probability's DataCollector: alive-count states before
-// each kill and bomb event, kill equipment matchups, the winner) and each team's equipment at freeze
-// end, for buy-type classification (Core-planning#590). It writes OUT.prob.json and OUT.rounds.json,
-// and OUT.events.jsonl: one row per win-probability read (Core-planning#760). It prints one JSON
+// Command probtables runs the engine over a demo and records, for its committed rounds, OUT.events.jsonl:
+// one row per win-probability read, what swing's situation table is fit on (Core-planning#760);
+// OUT.prob.json (rating/probability's DataCollector; only its kill equipment matchups still feed a
+// shipped table, the duel rates); and OUT.rounds.json, each team's equipment at freeze end, for
+// buy-type classification (Core-planning#590). It prints one JSON
 // status line. A row's match id comes from the caller's manifest; its map and open equipment, from
 // OUT.rounds.json.
 //

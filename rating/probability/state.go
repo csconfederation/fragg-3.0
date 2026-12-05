@@ -49,8 +49,8 @@ func CategorizeEquipment(equipValue float64) EconomyCategory {
 
 // RoundState represents the current state of a round for probability calculations.
 type RoundState struct {
-	TAlive        int     // Number of terrorists alive (0-5)
-	CTAlive       int     // Number of CTs alive (0-5)
+	TAlive        int     // Number of terrorists alive (Situation() clamps to 0-5)
+	CTAlive       int     // Number of CTs alive (Situation() clamps to 0-5)
 	BombPlanted   bool    // Whether the bomb has been planted
 	BombDefused   bool    // Whether the bomb has been defused
 	TimeRemaining float64 // Seconds left on the round clock, or on the bomb clock once planted

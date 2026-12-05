@@ -1,6 +1,10 @@
 package probability
 
-import "github.com/csconfederation/fragg-3.0/engine/fact"
+import (
+	"math"
+
+	"github.com/csconfederation/fragg-3.0/engine/fact"
+)
 
 // Engine calculates win probabilities based on game state.
 type Engine struct {
@@ -17,7 +21,8 @@ func NewDefaultEngine() *Engine {
 	return NewEngine(DefaultTables())
 }
 
-// GetWinProbability returns the probability that the specified side wins the round.
+// GetWinProbability returns the probability that the specified side wins the round: 1 or 0 once
+// decided, else the measured table's value for the state's Situation, moved by the map's logit offset.
 func (e *Engine) GetWinProbability(state *RoundState, side fact.Side) float64 {
 	// Decided rounds skip the table and adjustments, which could otherwise put the state after the
 	// last kill below the state before it: a defuse or the last T dying without a plant is a CT win;
@@ -36,91 +41,14 @@ func (e *Engine) GetWinProbability(state *RoundState, side fact.Side) float64 {
 		return 0.0
 	}
 
-	// Get base probability (T-side win rate)
-	tWinProb := e.getBaseProbability(state)
-
-	// Apply economy adjustment
-	tWinProb = e.applyEconomyAdjustment(tWinProb, state)
-
-	// Apply map adjustment
-	tWinProb = e.applyMapAdjustment(tWinProb, state.Map)
-
-	// Apply time adjustment for bomb planted scenarios
-	tWinProb = e.applyTimeAdjustment(tWinProb, state)
-
-	// Clamp to valid range
-	tWinProb = clamp(tWinProb, 0.01, 0.99)
-
+	tWinProb := e.tables.Situations[state.Situation()]
+	if off, ok := e.tables.MapOffsets[state.Map]; ok {
+		tWinProb = 1 / (1 + math.Exp(-(math.Log(tWinProb/(1-tWinProb)) + off)))
+	}
 	if side == fact.SideT {
 		return tWinProb
 	}
 	return 1.0 - tWinProb
-}
-
-// getBaseProbability returns the T-side win probability from the lookup tables.
-func (e *Engine) getBaseProbability(state *RoundState) float64 {
-	return e.tables.GetBaseWinProbability(state.TAlive, state.CTAlive, state.BombPlanted, state.BombDefused)
-}
-
-// applyEconomyAdjustment modifies probability based on economy differential.
-func (e *Engine) applyEconomyAdjustment(baseProb float64, state *RoundState) float64 {
-	// Calculate economy differential
-	tEconLevel := int(state.TEconomy)
-	ctEconLevel := int(state.CTEconomy)
-	econDiff := tEconLevel - ctEconLevel
-
-	// Economy adjustment multiplier
-	// Each tier difference is worth about 3-5% advantage
-	adjustments := map[int]float64{
-		4:  1.20, // T has AWP, CT has Starter
-		3:  1.15, // T has Rifle, CT has Starter
-		2:  1.10, // Two tier advantage
-		1:  1.05, // One tier advantage
-		0:  1.00, // Equal economy
-		-1: 0.95, // One tier disadvantage
-		-2: 0.90, // Two tier disadvantage
-		-3: 0.85, // T has Starter, CT has Rifle
-		-4: 0.80, // T has Starter, CT has AWP
-	}
-
-	multiplier := 1.0
-	if adj, ok := adjustments[clampInt(econDiff, -4, 4)]; ok {
-		multiplier = adj
-	}
-
-	return baseProb * multiplier
-}
-
-// applyMapAdjustment modifies probability based on map T/CT balance.
-func (e *Engine) applyMapAdjustment(baseProb float64, mapName string) float64 {
-	mapTWinRate := e.tables.GetMapAdjustment(mapName)
-
-	mapFactor := mapTWinRate / e.tables.MapBaseline
-
-	return baseProb * mapFactor
-}
-
-// applyTimeAdjustment modifies probability based on time remaining (bomb scenarios).
-func (e *Engine) applyTimeAdjustment(baseProb float64, state *RoundState) float64 {
-	if !state.BombPlanted {
-		return baseProb
-	}
-
-	// Bomb timer is 40 seconds, defuse is 5s (with kit) or 10s (without)
-	// As time runs down, T advantage increases
-
-	if state.TimeRemaining <= 5.0 {
-		// Very low time - T heavily favored unless CT is already defusing
-		return baseProb * 1.15
-	} else if state.TimeRemaining <= 10.0 {
-		// Low time - T advantage increases
-		return baseProb * 1.08
-	} else if state.TimeRemaining <= 20.0 {
-		// Medium time - slight T advantage
-		return baseProb * 1.03
-	}
-
-	return baseProb
 }
 
 // GetDuelWinRate returns the probability that the attacker wins a duel.
@@ -151,15 +79,4 @@ func (e *Engine) CalculateBombDefuseSwing(stateBefore *RoundState) float64 {
 	probAfter := e.GetWinProbability(stateAfter, fact.SideCT)
 
 	return probAfter - probBefore
-}
-
-// clampInt restricts an integer value to the range [min, max].
-func clampInt(value, min, max int) int {
-	if value < min {
-		return min
-	}
-	if value > max {
-		return max
-	}
-	return value
 }

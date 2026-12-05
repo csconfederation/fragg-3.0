@@ -20,8 +20,6 @@ type SwingTracker struct {
 	lastClockTick    int
 }
 
-const roundTimeSeconds = 115.0
-
 // NewSwingTrackerWithConfig creates a swing tracker with the given config.
 func NewSwingTrackerWithConfig(cfg swing.Config) *SwingTracker {
 	engine := probability.NewDefaultEngine()
@@ -38,7 +36,6 @@ func NewSwingTrackerWithConfig(cfg swing.Config) *SwingTracker {
 // ResetRound clears state for a new round and starts the round clock at startTick.
 func (st *SwingTracker) ResetRound(tAlive, ctAlive int, mapName string, startTick int) {
 	st.roundState = probability.NewRoundState(tAlive, ctAlive, mapName)
-	st.roundState.SetTimeRemaining(roundTimeSeconds)
 	st.lastClockTick = startTick
 	st.ledger = swing.NewRoundSwingLedger()
 	st.damageTracker.Reset()
@@ -76,11 +73,10 @@ func (st *SwingTracker) RecordDeath(victimID uint64, victimSide fact.Side) {
 	st.damageTracker.ClearVictimData(victimID)
 }
 
-// SetEconomyFromValues sets economy from equipment values.
-func (st *SwingTracker) SetEconomyFromValues(tAvgEquip, ctAvgEquip float64) {
+// SetEquip sets each side's summed equipment value of the players alive.
+func (st *SwingTracker) SetEquip(tEquip, ctEquip int) {
 	if st.roundState != nil {
-		st.roundState.TEconomy = probability.CategorizeEquipment(tAvgEquip)
-		st.roundState.CTEconomy = probability.CategorizeEquipment(ctAvgEquip)
+		st.roundState.TEquip, st.roundState.CTEquip = tEquip, ctEquip
 	}
 }
 

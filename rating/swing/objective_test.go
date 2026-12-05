@@ -10,7 +10,10 @@ import (
 )
 
 func TestAllocateObjectiveEventPlantSharing(t *testing.T) {
-	engine := probability.NewDefaultEngine()
+	tables := probability.NewProbabilityTables() // the plant takes 3v5 from 0.2 to 0.3
+	tables.Situations[probability.Situation{TAlive: 3, CTAlive: 5}] = 0.2
+	tables.Situations[probability.Situation{TAlive: 3, CTAlive: 5, Planted: true}] = 0.3
+	engine := probability.NewEngine(tables)
 	cfg := DefaultConfig()
 	allocator := NewPoolAllocator(engine, cfg)
 

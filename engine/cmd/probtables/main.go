@@ -56,6 +56,8 @@ type read struct {
 	// TEquip and CTEquip sum the alive players' equipment values.
 	TEquip  int `json:"tEquip"`
 	CTEquip int `json:"ctEquip"`
+	// PT is the engine's P(T wins) at this state, for checking the shipped table against the grader.
+	PT float64 `json:"pT"`
 	// The round's outcome: its last Win before the commit.
 	Winner  int `json:"winner"` // 2 T, 3 CT
 	Reason  int `json:"reason"`
@@ -77,6 +79,8 @@ const (
 	readExplode      = "explode"
 	readSample       = "sample"
 )
+
+var wp = probability.NewDefaultEngine()
 
 type collector struct {
 	data *probability.DataCollector
@@ -147,10 +151,14 @@ func (c *collector) Round(r *round.Round) error {
 	add := func(kind string, tick, tAlive, ctAlive, tEq, ctEq int) {
 		rd := read{Round: r.Num, FreezeEnd: r.FreezeEnd, Kind: kind, Tick: tick,
 			Sec: float64(tick-r.Open.Tick) / fact.TickRate, TAlive: tAlive, CTAlive: ctAlive, TEquip: tEq, CTEquip: ctEq, Defused: defused}
+		st := &probability.RoundState{TAlive: tAlive, CTAlive: ctAlive, BombDefused: defused,
+			TimeRemaining: probability.RoundTimeSeconds - rd.Sec, TEquip: tEq, CTEquip: ctEq, Map: r.Map}
 		if plantTick >= 0 {
 			s := float64(tick-plantTick) / fact.TickRate
 			rd.SecPlant = &s
+			st.BombPlanted, st.TimeRemaining = true, probability.BombTimerSeconds-s
 		}
+		rd.PT = wp.GetWinProbability(st, fact.SideT)
 		k.reads = append(k.reads, rd)
 	}
 	add(readOpen, r.Open.Tick, r.InitT, r.InitCT, tEquip, ctEquip)

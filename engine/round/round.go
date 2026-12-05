@@ -151,6 +151,34 @@ func (r *Round) WinAt(i int) (Win, bool) {
 	return w, ok
 }
 
+// Survivors is the members alive when w takes effect, T then CT: its RoundEnd snapshot's, less the
+// deaths counted before w.At.
+func (r *Round) Survivors(w Win) []fact.Player {
+	e := r.Events[w.Event]
+	members, deaths := map[uint64]bool{}, map[uint64]int{}
+	for id := range r.OpenMembers {
+		members[id] = true
+	}
+	for _, c := range r.Events[:w.At] {
+		if c.Join != nil && !c.Dropped {
+			members[c.Join.Steam64] = true
+		}
+		if k, ok := c.Fact.(fact.Kill); ok && c.Victim {
+			deaths[Actor(k.Victim)]++
+		}
+	}
+	var out []fact.Player
+	s := e.Fact.(fact.RoundEnd).Snapshot
+	for _, side := range []fact.Side{fact.SideT, fact.SideCT} {
+		for _, p := range e.Roster.Members(s, side) {
+			if members[p.Steam64] && p.Alive && deaths[Actor(&p)] == 0 {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
 // Disconnected is who left before the commit (D44). Combined with "no counted death" it is a player
 // who disconnected alive, who did not survive the round.
 func (r *Round) Disconnected() map[uint64]bool {

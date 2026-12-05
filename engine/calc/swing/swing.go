@@ -28,16 +28,14 @@ type member struct {
 }
 
 type state struct {
-	r       *round.Round
-	t       *SwingTracker
-	rows    map[uint64]*member
-	members map[uint64]bool // the round's rows, bots too: the deriver's membership
+	r    *round.Round
+	t    *SwingTracker
+	rows map[uint64]*member
 }
 
 // Calc writes each player's row.Swing.
 func Calc(r *round.Round, out *row.Round) {
-	s := &state{r: r, t: NewSwingTrackerWithConfig(ratingswing.DefaultConfig()), rows: map[uint64]*member{},
-		members: map[uint64]bool{}}
+	s := &state{r: r, t: NewSwingTrackerWithConfig(ratingswing.DefaultConfig()), rows: map[uint64]*member{}}
 	s.open()
 	wins := r.WinList()
 	next := 0
@@ -80,9 +78,6 @@ func (s *state) open() {
 				s.rows[p.Steam64] = &member{side: p.Side}
 			}
 		}
-	}
-	for id := range r.OpenMembers {
-		s.members[id] = true
 	}
 	s.t.ResetRound(min(r.InitT, 5), min(r.InitCT, 5), r.Map, r.Open.Tick)
 	tAvg, ctAvg := 0.0, 0.0
@@ -136,31 +131,14 @@ func aliveSet(ps []fact.Player) map[uint64]bool {
 	return alive
 }
 
-// win is the oracle's FinalizeRound: the residual swing from where the Win's RoundEnd left the round.
-// The members alive are its snapshot's, less the deaths counted before the Win takes effect.
+// win is the oracle's FinalizeRound: the residual swing from where the Win's RoundEnd left the round,
+// with its survivors.
 func (s *state) win(w round.Win) {
-	e := s.r.Events[w.Event]
-	re := e.Fact.(fact.RoundEnd)
+	re := s.r.Events[w.Event].Fact.(fact.RoundEnd)
 	if re.Snapshot.Warmup {
 		return
 	}
-	deaths, members := map[uint64]int{}, maps.Clone(s.members)
-	for _, c := range s.r.Events[:w.At] {
-		if c.Join != nil && !c.Dropped {
-			members[c.Join.Steam64] = true
-		}
-		if k, ok := c.Fact.(fact.Kill); ok && c.Victim {
-			deaths[round.Actor(k.Victim)]++
-		}
-	}
-	alive := map[uint64]bool{}
-	for _, side := range []fact.Side{fact.SideT, fact.SideCT} {
-		for _, p := range e.Roster.Members(re.Snapshot, side) {
-			if members[p.Steam64] && p.Alive && deaths[round.Actor(&p)] == 0 {
-				alive[p.Steam64] = true
-			}
-		}
-	}
+	alive := aliveSet(s.r.Survivors(w))
 	maxDamage := 0
 	for _, m := range s.rows {
 		maxDamage = max(maxDamage, m.damage)
@@ -174,7 +152,6 @@ func (s *state) event(e *round.Event) {
 		return
 	}
 	if e.Join != nil {
-		s.members[e.Join.Steam64] = true
 		if _, ok := s.rows[e.Join.Steam64]; !ok && !e.Join.IsBot {
 			s.rows[e.Join.Steam64] = &member{side: e.Join.Side}
 		}

@@ -1,10 +1,8 @@
 // Command probtables runs the engine over a demo and records, for its committed rounds, OUT.events.jsonl:
-// one row per win-probability read, what swing's situation table is fit on (Core-planning#760);
-// OUT.prob.json (rating/probability's DataCollector; only its kill equipment matchups still feed a
-// shipped table, the duel rates); and OUT.rounds.json, each team's equipment at freeze end, for
-// buy-type classification (Core-planning#590). It prints one JSON
-// status line. A row's match id comes from the caller's manifest; its map and open equipment, from
-// OUT.rounds.json.
+// one row per win-probability read, what swing's situation table is fit on (Core-planning#760).
+// OUT.rounds.json supplies the map and open equipment for those reads and for buy-type
+// classification (Core-planning#590). It prints one JSON status line. A row's match id comes
+// from the caller's manifest.
 //
 //	go run ./engine/cmd/probtables DEMO.dem OUT
 package main
@@ -83,18 +81,14 @@ const (
 var wp = probability.NewDefaultEngine()
 
 type collector struct {
-	data *probability.DataCollector
 	// committed holds each commit until Finish says which rounds count: an in-demo restore (D12)
 	// supersedes rounds after they commit.
 	committed map[*match.Round]commit
 }
 
 type commit struct {
-	pending         probability.PendingRound
-	tAlive, ctAlive int
-	planted         bool
-	row             roundRow
-	reads           []read
+	row   roundRow
+	reads []read
 }
 
 func buy(r *round.Round, side fact.Side) teamBuy {
@@ -114,38 +108,15 @@ func sum(xs []int) int {
 	return n
 }
 
-// equip sums ps's equipment values by side.
-func equip(ps []fact.Player) (t, ct int) {
-	_, _, t, ct = alive(ps)
-	return t, ct
-}
-
-// alive counts ps by side and sums their equipment values.
-func alive(ps []fact.Player) (t, ct, tEquip, ctEquip int) {
-	for _, p := range ps {
-		switch p.Side {
-		case fact.SideT:
-			t, tEquip = t+1, tEquip+p.EquipValue
-		case fact.SideCT:
-			ct, ctEquip = ct+1, ctEquip+p.EquipValue
-		}
-	}
-	return t, ct, tEquip, ctEquip
-}
-
 func bombKill(f fact.Fact) bool {
 	k, ok := f.(fact.Kill)
 	return ok && k.Weapon != nil && *k.Weapon == fact.EqBomb
 }
 
-// Round takes a committed round's states and kills up to its last Win, as the old CLI did at its
-// round snapshot; kills after the win aren't counted. It also records the round's reads, with the
-// state swing's reads have: equipment changes only at a read or a death, from the event's Alive.
+// Round records the win-probability reads and open equipment for a committed round.
 func (c *collector) Round(r *round.Round) error {
-	c.data.RecordRoundStart(0, 0, false, "")
 	k := commit{row: roundRow{Num: r.Num, FreezeEnd: r.FreezeEnd,
 		T: buy(r, fact.SideT), CT: buy(r, fact.SideCT)}}
-	end, cur := round.State{}, round.State{TAlive: r.InitT, CTAlive: r.InitCT} // cur: the state before event i
 	tEquip, ctEquip := sum(k.row.T.Equip), sum(k.row.CT.Equip)
 	plantTick, winTick, defused := -1, 0, false
 	add := func(kind string, tick, tAlive, ctAlive, tEq, ctEq int) {
@@ -169,11 +140,10 @@ func (c *collector) Round(r *round.Round) error {
 	for i := 0; i <= r.Commit; i++ {
 		for _, w := range wins {
 			if w.At == i && w.Event < r.Commit {
-				end, k.pending = cur, c.data.TakePending()
 				k.row.Winner, k.row.Reason = int(w.Side), r.Events[w.Event].Fact.(fact.RoundEnd).Reason
 				winTick = w.Tick
 				if !r.Events[w.Event].Fact.(fact.RoundEnd).Snapshot.Warmup {
-					ta, cta, te, cte := alive(r.Survivors(w))
+					ta, cta, te, cte := round.AliveTotals(r.Survivors(w))
 					add(readWin, w.Tick, ta, cta, te, cte)
 				}
 			}
@@ -188,57 +158,36 @@ func (c *collector) Round(r *round.Round) error {
 		if _, explode := e.Fact.(fact.BombExplode); !blast && (explode || bombKill(e.Fact)) {
 			preBlast, blast = [4]int{e.Before.TAlive, e.Before.CTAlive, tEquip, ctEquip}, true
 		}
-		cur = e.After
-		snap := func(planted bool) {
-			c.data.RecordStateSnapshot(min(e.Before.TAlive, 5), min(e.Before.CTAlive, 5), planted)
-		}
 		switch f := e.Fact.(type) {
 		case fact.Kill:
-			if !e.Expected {
+			if !e.Expected || !e.Victim {
 				continue
 			}
-			snap(k.planted)
-			if e.Enemy {
-				c.data.RecordKill(float64(f.Killer.EquipValue), float64(f.Victim.EquipValue))
-			}
-			if !e.Victim {
-				continue
-			}
-			te, cte := equip(e.Alive)
+			bt, bct, te, cte := e.KillEquipment(*f.Victim)
 			if e.Enemy && e.Before.Phase != round.Decided {
-				bt, bct := te, cte
-				if f.Victim.Side == fact.SideT {
-					bt += f.Victim.EquipValue
-				} else {
-					bct += f.Victim.EquipValue
-				}
 				add(readKillBefore, f.Tick, e.Before.TAlive, e.Before.CTAlive, bt, bct)
 				add(readKillAfter, f.Tick, e.After.TAlive, e.After.CTAlive, te, cte)
 			}
 			tEquip, ctEquip = te, cte
 		case fact.BombPlanted:
-			snap(false)
-			k.planted = true
 			if e.Before.Phase == round.PrePlant {
-				tEquip, ctEquip = equip(e.Alive)
+				tEquip, ctEquip = e.AliveEquipment()
 				add(readPlantBefore, f.Tick, e.Before.TAlive, e.Before.CTAlive, tEquip, ctEquip)
 				plantTick = f.Tick
 				add(readPlantAfter, f.Tick, e.After.TAlive, e.After.CTAlive, tEquip, ctEquip)
 			}
 		case fact.BombDefused:
-			snap(true)
 			if e.Before.Phase == round.PostPlant {
-				tEquip, ctEquip = equip(e.Alive)
+				tEquip, ctEquip = e.AliveEquipment()
 				add(readDefuseBefore, f.Tick, e.Before.TAlive, e.Before.CTAlive, tEquip, ctEquip)
 				defused = true
 			}
 		case fact.Frame:
 			if e.Sample != nil && e.Before.Phase != round.Decided {
-				te, cte := equip(e.Alive)
+				te, cte := e.AliveEquipment()
 				add(readSample, f.Tick, e.Before.TAlive, e.Before.CTAlive, te, cte)
 			}
 		case fact.BombExplode:
-			snap(true)
 			if e.Before.Phase == round.PostPlant {
 				add(readExplode, f.Tick, preBlast[0], preBlast[1], preBlast[2], preBlast[3])
 			}
@@ -247,7 +196,6 @@ func (c *collector) Round(r *round.Round) error {
 	for i := range k.reads {
 		k.reads[i].Winner, k.reads[i].Reason, k.reads[i].WinTick = k.row.Winner, k.row.Reason, winTick
 	}
-	k.tAlive, k.ctAlive = min(end.TAlive, 5), min(end.CTAlive, 5)
 	c.committed[r.Key] = k
 	return nil
 }
@@ -265,7 +213,7 @@ func main() {
 		return
 	}
 	defer f.Close()
-	c := &collector{data: probability.NewDataCollector(), committed: map[*match.Round]commit{}}
+	c := &collector{committed: map[*match.Round]commit{}}
 	d := round.NewDeriver(c)
 	m := match.New(d)
 	term, _ := ingest.Run(context.Background(), f, m)
@@ -284,7 +232,6 @@ func main() {
 	rows, events := []roundRow{}, []byte{}
 	for _, r := range res.Rounds {
 		k := c.committed[r]
-		c.data.CommitPending(k.pending, k.tAlive, k.ctAlive, k.planted, fact.Side(k.row.Winner), res.Map)
 		rows = append(rows, k.row)
 		for _, rd := range k.reads {
 			b, _ := json.Marshal(rd)
@@ -292,10 +239,6 @@ func main() {
 		}
 	}
 	if err := os.WriteFile(os.Args[2]+".events.jsonl", events, 0o644); err != nil {
-		status["error"] = err.Error()
-		return
-	}
-	if err := c.data.SaveToFile(os.Args[2] + ".prob.json"); err != nil {
 		status["error"] = err.Error()
 		return
 	}

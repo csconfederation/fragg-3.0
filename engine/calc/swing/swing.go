@@ -114,22 +114,9 @@ func (s *state) context(alive map[uint64]bool) map[uint64]ratingswing.PlayerRoun
 	return players
 }
 
-// alive counts ps by side and sums their equipment values, as probtables' reads do.
-func alive(ps []fact.Player) (t, ct, tEquip, ctEquip int) {
-	for _, p := range ps {
-		switch p.Side {
-		case fact.SideT:
-			t, tEquip = t+1, tEquip+p.EquipValue
-		case fact.SideCT:
-			ct, ctEquip = ct+1, ctEquip+p.EquipValue
-		}
-	}
-	return t, ct, tEquip, ctEquip
-}
-
 // read sets the state a WP read sees: e's alive counts before it and the equipment of e.Alive.
 func (s *state) read(e *round.Event) {
-	_, _, te, cte := alive(e.Alive)
+	te, cte := e.AliveEquipment()
 	s.t.SetAlive(e.Before.TAlive, e.Before.CTAlive)
 	s.t.SetEquip(te, cte)
 }
@@ -155,7 +142,7 @@ func (s *state) win(w round.Win) {
 		maxDamage = max(maxDamage, m.damage)
 	}
 	// The residual reads the round's end: its survivors, their equipment, the clock at the win.
-	ta, cta, te, cte := alive(survivors)
+	ta, cta, te, cte := round.AliveTotals(survivors)
 	s.t.SetAlive(ta, cta)
 	s.t.SetEquip(te, cte)
 	s.t.advanceClock(w.Tick)
@@ -223,6 +210,10 @@ func (s *state) kill(f fact.Kill, e *round.Event) {
 			s.applyLedger(s.t.ApplyTradeReallocation(oldest, f.Killer.Side, d.lastDeathSwing, mates))
 		}
 	}
+	var beforeT, beforeCT, afterT, afterCT int
+	if e.Victim {
+		beforeT, beforeCT, afterT, afterCT = e.KillEquipment(*f.Victim)
+	}
 	swung := false
 	if e.Enemy {
 		swung = e.Victim
@@ -235,13 +226,8 @@ func (s *state) kill(f fact.Kill, e *round.Event) {
 			killer.ttkKills++
 		}
 		if e.Victim {
-			// The before-state: e.Alive is after the kill, so the victim's equipment goes back on.
-			s.read(e)
-			if victim.Side == fact.SideT {
-				s.t.roundState.TEquip += victim.EquipValue
-			} else {
-				s.t.roundState.CTEquip += victim.EquipValue
-			}
+			s.t.SetAlive(e.Before.TAlive, e.Before.CTAlive)
+			s.t.SetEquip(beforeT, beforeCT)
 			var losing []uint64
 			for _, p := range e.Alive {
 				if !p.IsBot && p.Side == victim.Side {
@@ -274,8 +260,7 @@ func (s *state) kill(f fact.Kill, e *round.Event) {
 		s.t.RecordDeath(f.Victim.Steam64, f.Victim.Side)
 	}
 	if e.Victim { // after any death, equipment re-syncs to the players alive
-		_, _, te, cte := alive(e.Alive)
-		s.t.SetEquip(te, cte)
+		s.t.SetEquip(afterT, afterCT)
 	}
 	if e.FlashAssisted {
 		s.row(e.FlashAssister).flashAssists++

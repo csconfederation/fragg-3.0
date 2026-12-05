@@ -7,7 +7,6 @@ import (
 	"github.com/csconfederation/fragg-3.0/engine/fact"
 	"github.com/csconfederation/fragg-3.0/engine/match"
 	"github.com/csconfederation/fragg-3.0/engine/round"
-	"github.com/csconfederation/fragg-3.0/rating/probability"
 )
 
 func secs(s float64) *float64 { return &s }
@@ -88,7 +87,7 @@ func TestReads(t *testing.T) {
 			frame(24100, st(2, 1, round.Decided), t1, t2, c4),
 		}, Wins: []int{4}, Commit: 5}
 
-	c := &collector{data: probability.NewDataCollector(), committed: map[*match.Round]commit{}}
+	c := &collector{committed: map[*match.Round]commit{}}
 	for i, r := range []*round.Round{r1, r2, r3} {
 		r.Key = &match.Round{Num: i + 1}
 		if err := c.Round(r); err != nil {

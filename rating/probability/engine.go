@@ -29,9 +29,9 @@ func (e *Engine) GetWinProbability(state *RoundState, side fact.Side) float64 {
 	// the last CT dying is a T win. Ts all dead with the bomb planted is the defuse race, not decided.
 	decided, tWins := false, false
 	switch {
-	case state.BombDefused, state.TAlive == 0 && !state.BombPlanted:
+	case state.BombDefused, state.TAlive <= 0 && !state.BombPlanted:
 		decided = true
-	case state.CTAlive == 0:
+	case state.CTAlive <= 0:
 		decided, tWins = true, true
 	}
 	if decided {

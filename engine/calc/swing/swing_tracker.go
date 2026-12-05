@@ -54,12 +54,11 @@ func (st *SwingTracker) advanceClock(currentTick int) {
 	st.lastClockTick = currentTick
 }
 
-// SetAlive sets the alive counts the probabilities read; engine/round counts them (#591). Clamped
-// to 0-5: a miscount (a sixth player after a join) mustn't reach the table fallback's division by
-// the total, whose NaN breaks the payload's JSON.
+// SetAlive sets the alive counts the probabilities read; engine/round counts them (#591). A sixth
+// player after a join stays counted, so a death leaves five: Situation() clamps, as the collector does.
 func (st *SwingTracker) SetAlive(tAlive, ctAlive int) {
 	if st.roundState != nil {
-		st.roundState.TAlive, st.roundState.CTAlive = min(max(tAlive, 0), 5), min(max(ctAlive, 0), 5)
+		st.roundState.TAlive, st.roundState.CTAlive = max(tAlive, 0), max(ctAlive, 0)
 	}
 }
 

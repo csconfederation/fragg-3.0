@@ -192,13 +192,17 @@ func (s *state) event(e *round.Event) {
 		if f.Player != nil {
 			s.read(e)
 			s.row(f.Player.Steam64).planted = true
-			s.applyLedger(s.t.RecordBombPlant(f.Player.Steam64, s.context(aliveSet(e.Alive)), f.Tick))
+			if e.Before.Phase == round.PrePlant { // a plant after the round is decided swings nothing
+				s.applyLedger(s.t.RecordBombPlant(f.Player.Steam64, s.context(aliveSet(e.Alive)), f.Tick))
+			}
 		}
 	case fact.BombDefused:
 		if f.Player != nil {
 			s.read(e)
 			s.row(f.Player.Steam64).defused = true
-			s.applyLedger(s.t.RecordBombDefuse(f.Player.Steam64, s.context(aliveSet(e.Alive)), f.Tick))
+			if e.Before.Phase == round.PostPlant {
+				s.applyLedger(s.t.RecordBombDefuse(f.Player.Steam64, s.context(aliveSet(e.Alive)), f.Tick))
+			}
 		}
 	}
 	s.t.SetAlive(e.After.TAlive, e.After.CTAlive)

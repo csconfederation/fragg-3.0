@@ -151,3 +151,20 @@ func amountForPlayer(allocs []PlayerSwingAllocation, steamID uint64) float64 {
 	}
 	return total
 }
+
+// A kill whose table value doesn't move swings nothing but still counts toward ecoAdjustedKills.
+func TestAllocateKillEventZeroPoolKeepsAdjustedKill(t *testing.T) {
+	tables := probability.DefaultTables()
+	flat := map[probability.Situation]float64{}
+	for s := range tables.Situations {
+		flat[s] = 0.5
+	}
+	tables.Situations, tables.MapOffsets = flat, nil
+	allocator := NewPoolAllocator(probability.NewEngine(tables), DefaultConfig())
+	kill := &KillEvent{KillerID: 100, VictimID: 200, KillerSide: fact.SideT, VictimSide: fact.SideCT,
+		KillerEquip: 1000, VictimEquip: 5000, KillerDamageDealt: 100, TotalDamageToVictim: 100}
+	_, result := allocator.AllocateKillEvent(probability.NewRoundState(5, 5, "de_dust2"), KillAllocationInput{Kill: kill})
+	if result.RawSwing != 0 || result.EcoMultiplier <= 0 {
+		t.Fatalf("zero pool: got %+v, want no swing and a positive eco multiplier", result)
+	}
+}

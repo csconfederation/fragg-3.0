@@ -67,7 +67,10 @@ The state is re-read at every point swing reads win probability, the same points
 | Defuse before | unchanged | players alive | bomb clock |
 | Round end (residual) | the round end's survivors | the survivors' | at the win tick |
 
-After every death the equipment re-syncs to the players alive.
+After every death the equipment re-syncs to the players alive. A sixth player after a join stays
+counted until a death (the table key clamps alive to 5). A plant or defuse after the round is
+decided swings nothing, as the collector skips it. A kill whose delta floors at 0 swings nothing
+but still adds its duel weight to `ecoAdjustedKills`.
 
 ### Win probability
 

@@ -59,3 +59,39 @@ func TestKillRetainsTheAliveEquipment(t *testing.T) {
 		t.Fatalf("after the kill %+v, want 2v1, 8000/3500 (CT mid)", st)
 	}
 }
+
+// A plant after the round is decided (a time win's RoundEnd lands first) swings nothing.
+func TestPlantAfterTheRoundIsDecided(t *testing.T) {
+	t1 := &fact.Player{Steam64: 1, Side: fact.SideT, EquipValue: 4000}
+	alive := []fact.Player{{Steam64: 1, Side: fact.SideT, Alive: true, EquipValue: 4000}, {Steam64: 2, Side: fact.SideT, Alive: true, EquipValue: 4000},
+		{Steam64: 3, Side: fact.SideCT, Alive: true, EquipValue: 4000}, {Steam64: 4, Side: fact.SideCT, Alive: true, EquipValue: 4000}}
+	plant := round.Event{Event: match.Event{Fact: fact.BombPlanted{Snapshot: fact.Snapshot{Tick: 640}, Player: t1}, Live: true},
+		Context: round.Context{Before: round.State{Phase: round.Decided, TAlive: 2, CTAlive: 2},
+			After: round.State{Phase: round.Decided, TAlive: 2, CTAlive: 2}, Alive: alive}}
+	r := &round.Round{Num: 2, Map: "de_anubis", InitT: 2, InitCT: 2, Open: fact.Snapshot{Tick: 64, Players: alive},
+		Roster: match.Roster{T: []int{0, 1}, CT: []int{2, 3}}, Events: []round.Event{plant}, Commit: 1}
+	s := &state{r: r, t: NewSwingTrackerWithConfig(ratingswing.DefaultConfig()), rows: map[uint64]*member{}}
+	s.open()
+	s.event(&r.Events[0])
+	for id, m := range s.rows {
+		if m.swing != 0 {
+			t.Fatalf("player %d swing %v after a decided-round plant, want 0", id, m.swing)
+		}
+	}
+	if !s.rows[1].planted {
+		t.Fatal("the plant still counts as a plant")
+	}
+}
+
+// A sixth player after a join stays counted: their side's death leaves five, as the collector reads it.
+func TestSixthPlayerDeathLeavesFive(t *testing.T) {
+	st := NewSwingTrackerWithConfig(ratingswing.DefaultConfig())
+	st.ResetRound(5, 6, "de_dust2", 64)
+	st.SetAlive(5, 6)
+	st.SetEquip(20000, 30000)
+	after := st.roundState.Clone()
+	after.RecordDeath(fact.SideCT, 5000)
+	if s := after.Situation(); s.CTAlive != 5 || s.CTEcon != 2 {
+		t.Fatalf("after %+v, want 5 CTs alive, high economy (25,000 / 5)", s)
+	}
+}

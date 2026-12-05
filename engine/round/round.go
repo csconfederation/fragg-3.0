@@ -52,7 +52,8 @@ type Context struct {
 	Expected, Victim, Killer, Enemy, Assist bool
 	// BombIgnored is a bomb kill or hurt that doesn't count (D10).
 	BombIgnored bool
-	// Alive is the members alive after a kill or bomb event, bots included (see Alive).
+	// Alive is the members alive after a kill or bomb event, or at a sampled Frame, bots included
+	// (see Alive).
 	Alive []fact.Player
 	// Flash is a blind that counts (CSC's): an enemy's flash over 1 s on an alive player, past the
 	// overlap guard (the player isn't already blind for longer). Blind is the player's flash state
@@ -367,6 +368,10 @@ func (d *Deriver) Event(e match.Event) error {
 			c.Alive = d.Alive(e.Roster, f.Snapshot)
 		case fact.BombDefused:
 			c.Alive = d.Alive(e.Roster, f.Snapshot)
+		case fact.Frame:
+			if e.Sample != nil {
+				c.Alive = d.Alive(e.Roster, *e.Sample)
+			}
 		}
 		if err := d.checks(e, c); err != nil {
 			return err

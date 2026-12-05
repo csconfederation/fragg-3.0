@@ -12,10 +12,13 @@ import (
 
 func secs(s float64) *float64 { return &s }
 
-// Ts 1, 2 against CTs 3, 4. Round 1: CT 3 kills T 2, T 1 plants, CT 4 kills T 1, CT 3 defuses.
-// Round 2: T 1 plants, T 2 kills CT 4, the blast kills CT 3. Round 3: T 1 plants and the blast kills
-// CT 3; CT 4 survives it, so swing's residual reads the planted table. CT 3 picks up gear after the open
-// (4000 to 4700), which the reads see from the first event's Alive.
+// Ts 1, 2 against CTs 3, 4.
+//   - Round 1: a 4 s Frame sample, then CT 3 kills T 2, T 1 plants, CT 4 kills T 1, CT 3 defuses.
+//   - Round 2: T 1 plants, T 2 kills CT 4, the blast kills CT 3.
+//   - Round 3: T 1 plants and the blast kills CT 3; CT 4 survives it, so swing's residual reads the
+//     planted table. A Frame after the Win (decided) is no row.
+//
+// CT 3 picks up gear after the open (4000 to 4700), which the reads see from the events' Alive.
 func TestReads(t *testing.T) {
 	ak, bomb := fact.EqAWP, fact.EqBomb
 	roster := match.Roster{T: []int{0, 1}, CT: []int{2, 3}}
@@ -40,6 +43,11 @@ func TestReads(t *testing.T) {
 		e.Expected, e.Victim, e.Killer, e.Enemy = true, true, k != nil, k != nil
 		return e
 	}
+	frame := func(tick int, before round.State, alive ...fact.Player) round.Event {
+		e := ev(fact.Frame{Tick: tick}, before, before, alive...)
+		e.Sample = &fact.Snapshot{Tick: tick}
+		return e
+	}
 	end := func(tick int, winner fact.Side, reason int, s fact.Snapshot) round.Event {
 		s.Tick = tick
 		e := ev(fact.RoundEnd{Snapshot: s, Winner: winner, Reason: reason}, round.State{}, round.State{})
@@ -54,12 +62,13 @@ func TestReads(t *testing.T) {
 
 	r1 := &round.Round{Num: 1, InitT: 2, InitCT: 2, FreezeEnd: true, Open: open(1000), Roster: roster, OpenMembers: members,
 		Events: []round.Event{
+			frame(1320, st(2, 2, round.PrePlant), t1, t2, c3, c4),
 			kill(1640, &c3, &t2, &ak, st(2, 2, round.PrePlant), st(1, 2, round.PrePlant), t1, c3, c4),
 			ev(fact.BombPlanted{Snapshot: fact.Snapshot{Tick: 2280}, Player: &t1}, st(1, 2, round.PrePlant), st(1, 2, round.PostPlant), t1, c3, c4),
 			kill(2920, &c4, &t1, &ak, st(1, 2, round.PostPlant), st(0, 2, round.PostPlant), c3, c4),
 			ev(fact.BombDefused{Snapshot: fact.Snapshot{Tick: 3560}, Player: &c3}, st(0, 2, round.PostPlant), st(0, 2, round.Decided), c3, c4),
 			end(3560, fact.SideCT, 7, snap(0, false, false, true, true)),
-		}, Wins: []int{5}, Commit: 5}
+		}, Wins: []int{6}, Commit: 6}
 	r2 := &round.Round{Num: 2, InitT: 2, InitCT: 2, FreezeEnd: true, Open: open(10000), Roster: roster, OpenMembers: members,
 		Events: []round.Event{
 			ev(fact.BombPlanted{Snapshot: fact.Snapshot{Tick: 11280}, Player: &t1}, st(2, 2, round.PrePlant), st(2, 2, round.PostPlant), t1, t2, c3, c4),
@@ -76,7 +85,8 @@ func TestReads(t *testing.T) {
 			ev(fact.BombExplode{Snapshot: fact.Snapshot{Tick: 23840}}, st(2, 2, round.PostPlant), st(2, 2, round.Decided)),
 			end(23840, fact.SideT, fact.ReasonTargetBombed, snap(0, true, true, false, true)),
 			kill(23840, nil, &c3, &bomb, st(2, 2, round.Decided), st(2, 1, round.Decided), t1, t2, c4),
-		}, Wins: []int{4}, Commit: 4}
+			frame(24100, st(2, 1, round.Decided), t1, t2, c4),
+		}, Wins: []int{4}, Commit: 5}
 
 	c := &collector{data: probability.NewDataCollector(), committed: map[*match.Round]commit{}}
 	for i, r := range []*round.Round{r1, r2, r3} {
@@ -105,6 +115,7 @@ func TestReads(t *testing.T) {
 	}{
 		{r1, []read{
 			want1(readOpen, 1000, 0, nil, 2, 2, 5000, 9000),
+			want1(readSample, 1320, 5, nil, 2, 2, 5000, 9700),
 			want1(readKillBefore, 1640, 10, nil, 2, 2, 5000, 9700),
 			want1(readKillAfter, 1640, 10, nil, 1, 2, 3000, 9700),
 			want1(readPlantBefore, 2280, 20, nil, 1, 2, 3000, 9700),

@@ -62,8 +62,10 @@ type read struct {
 	WinTick int `json:"winTick"`
 }
 
-// Read kinds. Kill reads are enemy kills before the round is decided; "explode" is the state before
-// the blast's deaths, for fitting only (swing doesn't read it).
+// Read kinds. Kill reads are enemy kills before the round is decided. Two kinds aren't swing reads:
+// "explode" is the state before the blast's deaths, and "sample" the state at each 4 s Frame
+// sample while the round is undecided, with its live equipment, for fitting a table on every
+// moment of the round, not just the reads.
 const (
 	readOpen         = "open"
 	readKillBefore   = "kill_before"
@@ -73,6 +75,7 @@ const (
 	readDefuseBefore = "defuse_before"
 	readWin          = "win"
 	readExplode      = "explode"
+	readSample       = "sample"
 )
 
 type collector struct {
@@ -220,6 +223,11 @@ func (c *collector) Round(r *round.Round) error {
 				tEquip, ctEquip = equip(e.Alive)
 				add(readDefuseBefore, f.Tick, e.Before.TAlive, e.Before.CTAlive, tEquip, ctEquip)
 				defused = true
+			}
+		case fact.Frame:
+			if e.Sample != nil && e.Before.Phase != round.Decided {
+				te, cte := equip(e.Alive)
+				add(readSample, f.Tick, e.Before.TAlive, e.Before.CTAlive, te, cte)
 			}
 		case fact.BombExplode:
 			snap(true)

@@ -143,6 +143,7 @@ func (s *state) win(w round.Win) {
 	for _, m := range s.rows {
 		maxDamage = max(maxDamage, m.damage)
 	}
+	s.t.advanceClock(w.Tick) // the residual reads the clock at the win, not at the last event
 	s.applyLedger(s.t.ApplyRoundResidual(re.Winner, s.context(alive), maxDamage))
 	s.t.FinalizeRound()
 }

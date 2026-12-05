@@ -104,9 +104,14 @@ func (s *RoundState) RecordDeath(side fact.Side) {
 	}
 }
 
-// SetBombPlanted marks the bomb as planted.
+// BombTimerSeconds is the C4 fuse: from the plant, TimeRemaining is the bomb clock.
+const BombTimerSeconds = 40.0
+
+// SetBombPlanted marks the bomb as planted and starts the bomb clock. Keeping the round clock
+// valued a late plant as if the bomb had seconds left (Core-planning#760).
 func (s *RoundState) SetBombPlanted() {
 	s.BombPlanted = true
+	s.TimeRemaining = BombTimerSeconds
 }
 
 // SetBombDefused marks the bomb as defused.

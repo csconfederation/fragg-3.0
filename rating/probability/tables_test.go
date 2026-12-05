@@ -131,3 +131,21 @@ func TestDecidedRoundsAreTerminal(t *testing.T) {
 		t.Errorf("0v1 planted: %.4f", p)
 	}
 }
+
+// A plant at round clock 4 s is valued on the bomb clock's 40 s, not as a bomb about to blow.
+func TestPlantSwingReadsTheBombClock(t *testing.T) {
+	e := NewDefaultEngine()
+	before := NewRoundState(3, 3, "de_dust2")
+	before.SetTimeRemaining(4)
+	after := before.Clone()
+	after.SetBombPlanted()
+	if after.TimeRemaining != BombTimerSeconds {
+		t.Fatalf("after the plant the clock is %v, want %v", after.TimeRemaining, BombTimerSeconds)
+	}
+	fresh := NewRoundState(3, 3, "de_dust2")
+	fresh.SetBombPlanted()
+	want := e.GetWinProbability(fresh, fact.SideT) - e.GetWinProbability(before, fact.SideT)
+	if got := e.CalculateBombPlantSwing(before); got != want {
+		t.Fatalf("plant swing %v, want %v (the round clock leaked into the after-state)", got, want)
+	}
+}

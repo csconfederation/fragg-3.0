@@ -18,13 +18,9 @@ type SwingTracker struct {
 	cfg              swing.Config
 	tickRate         float64
 	lastClockTick    int
-	bombTimer        float64
 }
 
-const (
-	roundTimeSeconds        = 115.0
-	defaultBombTimerSeconds = 40.0
-)
+const roundTimeSeconds = 115.0
 
 // NewSwingTrackerWithConfig creates a swing tracker with the given config.
 func NewSwingTrackerWithConfig(cfg swing.Config) *SwingTracker {
@@ -36,7 +32,6 @@ func NewSwingTrackerWithConfig(cfg swing.Config) *SwingTracker {
 		advantageTracker: NewAdvantageTracker(),
 		cfg:              cfg,
 		tickRate:         float64(fact.TickRate),
-		bombTimer:        defaultBombTimerSeconds,
 	}
 }
 
@@ -229,10 +224,7 @@ func (st *SwingTracker) RecordBombPlant(
 	event, _ := st.allocator.AllocateObjectiveEvent(
 		st.roundState,
 		st.engine.CalculateBombPlantSwing,
-		func(s *probability.RoundState) {
-			s.SetBombPlanted()
-			s.SetTimeRemaining(st.bombTimer)
-		},
+		func(s *probability.RoundState) { s.SetBombPlanted() },
 		input,
 	)
 	st.ledger.RecordEvent(event)

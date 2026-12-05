@@ -17,6 +17,7 @@ const (
 	SwingReasonTradeRefund       SwingReason = "trade_refund"
 	SwingReasonBombPlant         SwingReason = "bomb_plant"
 	SwingReasonPlantSupport      SwingReason = "plant_support"
+	SwingReasonPostPlantClock    SwingReason = "post_plant_clock"
 	SwingReasonBombDefuse        SwingReason = "bomb_defuse"
 	SwingReasonDefuseSupport     SwingReason = "defuse_support"
 	SwingReasonRoundResidualWin  SwingReason = "round_residual_win"

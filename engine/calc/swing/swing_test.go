@@ -7,6 +7,7 @@ import (
 	"github.com/csconfederation/fragg-3.0/engine/match"
 	"github.com/csconfederation/fragg-3.0/engine/round"
 	"github.com/csconfederation/fragg-3.0/engine/row"
+	ratingswing "github.com/csconfederation/fragg-3.0/rating/swing"
 )
 
 // Two Ts (1, 2) against two CTs (3, 4): T 1 hurts CT 3 for 100 at tick 640 and kills 3 at tick 768
@@ -53,5 +54,41 @@ func TestCalc(t *testing.T) {
 	}
 	if b := out.Players[0].Swing; b.EcoProbabilitySwing != 0 || b.KillsWithTTK != 0 {
 		t.Errorf("the bot's row: %+v", b)
+	}
+}
+
+func TestExitFragTrade(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		phase round.Phase
+		want  float64
+	}{
+		{name: "live", phase: round.PrePlant, want: 0.06},
+		{name: "exit frag", phase: round.Decided},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &state{
+				r: &round.Round{},
+				t: NewSwingTrackerWithConfig(ratingswing.DefaultConfig()),
+				rows: map[uint64]*member{
+					1: {side: fact.SideT},
+					2: {side: fact.SideT, lastDeathSwing: -0.2},
+					3: {side: fact.SideCT},
+				},
+			}
+			s.t.ResetRound(1, 1, "de_dust2", 0)
+			killer := fact.Player{Steam64: 1, Side: fact.SideT}
+			victim := fact.Player{Steam64: 3, Side: fact.SideCT}
+			s.kill(fact.Kill{Killer: &killer, Victim: &victim}, &round.Event{Context: round.Context{
+				Enemy: true, Victim: true, Avenged: []round.Death{{Steam: 2}},
+				Before: round.State{Phase: tc.phase, TAlive: 1, CTAlive: 1}, Alive: []fact.Player{killer},
+			}})
+			if got := s.rows[2].swing; got != tc.want {
+				t.Errorf("avenged player's swing = %g, want %g", got, tc.want)
+			}
+			if tc.phase == round.Decided && s.rows[1].swing != 0 {
+				t.Errorf("trader's swing = %g, want 0", s.rows[1].swing)
+			}
+		})
 	}
 }

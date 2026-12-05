@@ -13,7 +13,8 @@ import (
 func secs(s float64) *float64 { return &s }
 
 // Ts 1, 2 against CTs 3, 4. Round 1: CT 3 kills T 2, T 1 plants, CT 4 kills T 1, CT 3 defuses.
-// Round 2: T 1 plants, T 2 kills CT 4, the blast kills CT 3. CT 3 picks up gear after the open
+// Round 2: T 1 plants, T 2 kills CT 4, the blast kills CT 3. Round 3: T 1 plants and the blast kills
+// CT 3; CT 4 survives it, so swing's residual reads the planted table. CT 3 picks up gear after the open
 // (4000 to 4700), which the reads see from the first event's Alive.
 func TestReads(t *testing.T) {
 	ak, bomb := fact.EqAWP, fact.EqBomb
@@ -68,8 +69,17 @@ func TestReads(t *testing.T) {
 			end(13840, fact.SideT, fact.ReasonTargetBombed, snap(0, true, true, false, false)),
 		}, Wins: []int{5}, Commit: 5}
 
+	// The wave's bomb kill can follow the RoundEnd; the Win takes effect after it.
+	r3 := &round.Round{Num: 3, InitT: 2, InitCT: 2, FreezeEnd: true, Open: open(20000), Roster: roster, OpenMembers: members,
+		Events: []round.Event{
+			ev(fact.BombPlanted{Snapshot: fact.Snapshot{Tick: 21280}, Player: &t1}, st(2, 2, round.PrePlant), st(2, 2, round.PostPlant), t1, t2, c3, c4),
+			ev(fact.BombExplode{Snapshot: fact.Snapshot{Tick: 23840}}, st(2, 2, round.PostPlant), st(2, 2, round.Decided)),
+			end(23840, fact.SideT, fact.ReasonTargetBombed, snap(0, true, true, false, true)),
+			kill(23840, nil, &c3, &bomb, st(2, 2, round.Decided), st(2, 1, round.Decided), t1, t2, c4),
+		}, Wins: []int{4}, Commit: 4}
+
 	c := &collector{data: probability.NewDataCollector(), committed: map[*match.Round]commit{}}
-	for i, r := range []*round.Round{r1, r2} {
+	for i, r := range []*round.Round{r1, r2, r3} {
 		r.Key = &match.Round{Num: i + 1}
 		if err := c.Round(r); err != nil {
 			t.Fatal(err)
@@ -81,6 +91,10 @@ func TestReads(t *testing.T) {
 	}
 	want1 := func(kind string, tick int, sec float64, plant *float64, ta, cta, te, cte int) read {
 		return row(1, kind, tick, sec, plant, ta, cta, te, cte, 3, 7, 3560)
+	}
+	defused := func(r read) read { r.Defused = true; return r }
+	want3 := func(kind string, tick int, sec float64, plant *float64, ta, cta, te, cte int) read {
+		return row(3, kind, tick, sec, plant, ta, cta, te, cte, 2, fact.ReasonTargetBombed, 23840)
 	}
 	want2 := func(kind string, tick int, sec float64, plant *float64, ta, cta, te, cte int) read {
 		return row(2, kind, tick, sec, plant, ta, cta, te, cte, 2, fact.ReasonTargetBombed, 13840)
@@ -98,7 +112,7 @@ func TestReads(t *testing.T) {
 			want1(readKillBefore, 2920, 30, secs(10), 1, 2, 3000, 9700),
 			want1(readKillAfter, 2920, 30, secs(10), 0, 2, 0, 9700),
 			want1(readDefuseBefore, 3560, 40, secs(20), 0, 2, 0, 9700),
-			want1(readWin, 3560, 40, secs(20), 0, 2, 0, 9700),
+			defused(want1(readWin, 3560, 40, secs(20), 0, 2, 0, 9700)),
 		}},
 		{r2, []read{
 			want2(readOpen, 10000, 0, nil, 2, 2, 5000, 9000),
@@ -108,6 +122,13 @@ func TestReads(t *testing.T) {
 			want2(readKillAfter, 11920, 30, secs(10), 2, 1, 5000, 4700),
 			want2(readExplode, 13840, 60, secs(40), 2, 1, 5000, 4700),
 			want2(readWin, 13840, 60, secs(40), 2, 0, 5000, 0),
+		}},
+		{r3, []read{
+			want3(readOpen, 20000, 0, nil, 2, 2, 5000, 9000),
+			want3(readPlantBefore, 21280, 20, nil, 2, 2, 5000, 9700),
+			want3(readPlantAfter, 21280, 20, secs(0), 2, 2, 5000, 9700),
+			want3(readExplode, 23840, 60, secs(40), 2, 2, 5000, 9700),
+			want3(readWin, 23840, 60, secs(40), 2, 1, 5000, 5000),
 		}},
 	} {
 		if got := c.committed[tc.r.Key].reads; !reflect.DeepEqual(got, tc.want) {

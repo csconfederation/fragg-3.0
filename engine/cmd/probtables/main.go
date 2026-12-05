@@ -3,7 +3,8 @@
 // each kill and bomb event, kill equipment matchups, the winner) and each team's equipment at freeze
 // end, for buy-type classification (Core-planning#590). It writes OUT.prob.json and OUT.rounds.json,
 // and OUT.events.jsonl: one row per win-probability read (Core-planning#760). It prints one JSON
-// status line.
+// status line. A row's match id comes from the caller's manifest; its map and open equipment, from
+// OUT.rounds.json.
 //
 //	go run ./engine/cmd/probtables DEMO.dem OUT
 package main
@@ -48,8 +49,10 @@ type read struct {
 	// Sec is seconds since the open; SecPlant, since the plant, once planted.
 	Sec      float64  `json:"sec"`
 	SecPlant *float64 `json:"secPlant"`
-	TAlive   int      `json:"tAlive"`
-	CTAlive  int      `json:"ctAlive"`
+	// Defused is the bomb defused before the read: swing's probability is decided there.
+	Defused bool `json:"defused"`
+	TAlive  int  `json:"tAlive"`
+	CTAlive int  `json:"ctAlive"`
 	// TEquip and CTEquip sum the alive players' equipment values.
 	TEquip  int `json:"tEquip"`
 	CTEquip int `json:"ctEquip"`
@@ -106,27 +109,21 @@ func sum(xs []int) int {
 
 // equip sums ps's equipment values by side.
 func equip(ps []fact.Player) (t, ct int) {
-	for _, p := range ps {
-		switch p.Side {
-		case fact.SideT:
-			t += p.EquipValue
-		case fact.SideCT:
-			ct += p.EquipValue
-		}
-	}
+	_, _, t, ct = alive(ps)
 	return t, ct
 }
 
-func count(ps []fact.Player) (t, ct int) {
+// alive counts ps by side and sums their equipment values.
+func alive(ps []fact.Player) (t, ct, tEquip, ctEquip int) {
 	for _, p := range ps {
 		switch p.Side {
 		case fact.SideT:
-			t++
+			t, tEquip = t+1, tEquip+p.EquipValue
 		case fact.SideCT:
-			ct++
+			ct, ctEquip = ct+1, ctEquip+p.EquipValue
 		}
 	}
-	return t, ct
+	return t, ct, tEquip, ctEquip
 }
 
 func bombKill(f fact.Fact) bool {
@@ -143,10 +140,10 @@ func (c *collector) Round(r *round.Round) error {
 		T: buy(r, fact.SideT), CT: buy(r, fact.SideCT)}}
 	end, cur := round.State{}, round.State{TAlive: r.InitT, CTAlive: r.InitCT} // cur: the state before event i
 	tEquip, ctEquip := sum(k.row.T.Equip), sum(k.row.CT.Equip)
-	plantTick, winTick := -1, 0
+	plantTick, winTick, defused := -1, 0, false
 	add := func(kind string, tick, tAlive, ctAlive, tEq, ctEq int) {
 		rd := read{Round: r.Num, FreezeEnd: r.FreezeEnd, Kind: kind, Tick: tick,
-			Sec: float64(tick-r.Open.Tick) / fact.TickRate, TAlive: tAlive, CTAlive: ctAlive, TEquip: tEq, CTEquip: ctEq}
+			Sec: float64(tick-r.Open.Tick) / fact.TickRate, TAlive: tAlive, CTAlive: ctAlive, TEquip: tEq, CTEquip: ctEq, Defused: defused}
 		if plantTick >= 0 {
 			s := float64(tick-plantTick) / fact.TickRate
 			rd.SecPlant = &s
@@ -165,9 +162,7 @@ func (c *collector) Round(r *round.Round) error {
 				k.row.Winner, k.row.Reason = int(w.Side), r.Events[w.Event].Fact.(fact.RoundEnd).Reason
 				winTick = w.Tick
 				if !r.Events[w.Event].Fact.(fact.RoundEnd).Snapshot.Warmup {
-					s := r.Survivors(w)
-					ta, cta := count(s)
-					te, cte := equip(s)
+					ta, cta, te, cte := alive(r.Survivors(w))
 					add(readWin, w.Tick, ta, cta, te, cte)
 				}
 			}
@@ -224,6 +219,7 @@ func (c *collector) Round(r *round.Round) error {
 			if e.Before.Phase == round.PostPlant {
 				tEquip, ctEquip = equip(e.Alive)
 				add(readDefuseBefore, f.Tick, e.Before.TAlive, e.Before.CTAlive, tEquip, ctEquip)
+				defused = true
 			}
 		case fact.BombExplode:
 			snap(true)

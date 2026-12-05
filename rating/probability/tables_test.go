@@ -140,6 +140,8 @@ func TestDecidedRoundsAreTerminal(t *testing.T) {
 		{"last CT", RoundState{TAlive: 5, CTAlive: 0}, 1},
 		{"last CT, planted", RoundState{TAlive: 2, CTAlive: 0, BombPlanted: true}, 1},
 		{"last T", RoundState{TAlive: 0, CTAlive: 5}, 0},
+		{"negative CT", RoundState{TAlive: 2, CTAlive: -1, BombPlanted: true}, 1},
+		{"negative T", RoundState{TAlive: -1, CTAlive: 5}, 0},
 		{"defused", RoundState{TAlive: 2, CTAlive: 3, BombPlanted: true, BombDefused: true}, 0},
 	} {
 		if got := e.GetWinProbability(&tc.s, fact.SideT); got != tc.tWins {

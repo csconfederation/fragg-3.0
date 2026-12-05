@@ -31,6 +31,10 @@ type state struct {
 	r    *round.Round
 	t    *SwingTracker
 	rows map[uint64]*member
+
+	clockActive   bool
+	previousClock float64
+	planter       uint64
 }
 
 // Calc writes each player's row.Swing.
@@ -146,7 +150,10 @@ func (s *state) win(w round.Win) {
 	s.t.SetAlive(ta, cta)
 	s.t.SetEquip(te, cte)
 	s.t.advanceClock(w.Tick)
-	s.applyLedger(s.t.ApplyRoundResidual(re.Winner, s.context(aliveSet(survivors)), maxDamage))
+	alive := aliveSet(survivors)
+	s.creditClockDrift(w.Tick, alive)
+	s.clockActive = false
+	s.applyLedger(s.t.ApplyRoundResidual(re.Winner, s.context(alive), maxDamage))
 	s.t.FinalizeRound()
 }
 
@@ -181,6 +188,11 @@ func (s *state) event(e *round.Event) {
 			s.row(f.Player.Steam64).planted = true
 			if e.Before.Phase == round.PrePlant { // a plant after the round is decided swings nothing
 				s.applyLedger(s.t.RecordBombPlant(f.Player.Steam64, s.context(aliveSet(e.Alive)), f.Tick))
+				s.clockActive = true
+				s.previousClock = s.t.roundState.TimeRemaining
+				if m := s.rows[f.Player.Steam64]; m != nil && m.side == fact.SideT {
+					s.planter = f.Player.Steam64
+				}
 			}
 		}
 	case fact.BombDefused:
@@ -188,7 +200,9 @@ func (s *state) event(e *round.Event) {
 			s.read(e)
 			s.row(f.Player.Steam64).defused = true
 			if e.Before.Phase == round.PostPlant {
-				s.applyLedger(s.t.RecordBombDefuse(f.Player.Steam64, s.context(aliveSet(e.Alive)), f.Tick))
+				alive := aliveSet(e.Alive)
+				s.creditClockDrift(f.Tick, alive)
+				s.applyLedger(s.t.RecordBombDefuse(f.Player.Steam64, s.context(alive), f.Tick))
 			}
 		}
 	}
@@ -198,7 +212,8 @@ func (s *state) event(e *round.Event) {
 // kill is the oracle's handleKill, as far as swing reads it. A kill reaches swing's kill transition when
 // it is an enemy kill between members (Enemy).
 func (s *state) kill(f fact.Kill, e *round.Event) {
-	if len(e.Avenged) > 0 { // a trade refunds the oldest avenged death's swing penalty
+	decided := e.Before.Phase == round.Decided
+	if !decided && len(e.Avenged) > 0 { // a trade refunds the oldest avenged death's swing penalty
 		oldest := e.Avenged[0].Steam
 		if d, ok := s.rows[oldest]; ok && d.lastDeathSwing < 0 {
 			var mates []uint64 // the round's humans on the trader's side
@@ -228,6 +243,11 @@ func (s *state) kill(f fact.Kill, e *round.Event) {
 		if e.Victim {
 			s.t.SetAlive(e.Before.TAlive, e.Before.CTAlive)
 			s.t.SetEquip(beforeT, beforeCT)
+			if e.Before.Phase == round.PostPlant {
+				alive := aliveSet(e.Alive)
+				alive[victim.Steam64] = true
+				s.creditClockDrift(tick, alive)
+			}
 			var losing []uint64
 			for _, p := range e.Alive {
 				if !p.IsBot && p.Side == victim.Side {
@@ -235,8 +255,7 @@ func (s *state) kill(f fact.Kill, e *round.Event) {
 				}
 			}
 			kr := s.t.RecordKill(attacker.Steam64, victim.Steam64, attacker.Side, victim.Side,
-				float64(attacker.EquipValue), float64(victim.EquipValue), len(e.Avenged) > 0,
-				e.Before.Phase == round.Decided, losing, tick)
+				float64(attacker.EquipValue), float64(victim.EquipValue), len(e.Avenged) > 0, decided, losing, tick)
 			s.applyLedger(kr.Allocations)
 			for _, a := range kr.Allocations {
 				if a.SteamID == victim.Steam64 && a.Reason == ratingswing.SwingReasonVictimDeath {

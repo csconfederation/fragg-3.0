@@ -8,7 +8,7 @@ Source of truth for implementation:
 - `rating/weights.go` — baselines and multipliers
 - `rating/swing/` — ledger, pool allocator, residual swing, config
 - `rating/probability/` — win probability engine and lookup tables
-- `engine/eco/collector.go`, `engine/eco/swing_tracker.go` — live event tracking and ledger application; alive counts and round state come from `engine/round`
+- `engine/calc/swing/` — swing event tracking and ledger application using alive counts and round state from `engine/round`
 
 ---
 
@@ -228,7 +228,7 @@ The removed victim share is **redistributed** to alive teammates on the losing s
 
 ### Kills — trade death reallocation
 
-When a teammate trades within 5 seconds / 320 ticks, the original death penalty is **redistributed**, not refunded as new positive mass:
+A trade within 5 seconds / 320 ticks redistributes the original death penalty only while the round is undecided:
 
 ```
 refund = |original_death_penalty| × 0.30
@@ -263,6 +263,17 @@ Support contributors scored by prior kills, damage, flash assists, and alive-at-
 
 **Negative pool (CT side):** allocated by prior negative swing + 0.25 if alive at plant time.
 
+### Post-plant clock
+
+Live enemy kills and the defuse use their before-state. The residual read uses the survivors at the
+win tick. Each read compares P(T) at the current clock with P(T) at the prior read's after-clock,
+using the current read's alive counts, equipment, map and objective flags for both. The first interval
+starts at the plant with a 40-second fuse.
+
+Split the signed change equally among living human Ts and its opposite equally among living human
+CTs. If no human T is alive, the human planter gets the T share even after death. Skip the allocation
+if either side has no recipient. A decrease reverses both pools.
+
 ### Bomb defuse
 
 ```
@@ -287,7 +298,7 @@ No extra swing attribution; outcome is already reflected in planted-state probab
 
 ### Exit frags
 
-After bomb defuse, bomb explode, or team elimination, `RoundDecided` is set. Kills after that point are tagged as exit frags for stats.
+After bomb defuse, bomb explode, or team elimination, `RoundDecided` is set. Kills after that point are tagged as exit frags for stats and receive neither a trade refund nor clock swing.
 
 Exit frag swing behavior is controlled by `ExitFrags`:
 
@@ -349,6 +360,7 @@ Each round, per-player `RoundStats.ProbabilitySwing` accumulates via ledger allo
 | Teammate responsibility share | − | redistributed death/trade |
 | Bomb plant (planter) | + | `bomb_plant` |
 | Bomb plant (support) | + | `plant_support` |
+| Post-plant clock | ± | `post_plant_clock` |
 | Bomb defuse (defuser) | + | `bomb_defuse` |
 | Bomb defuse (support) | + | `defuse_support` |
 | Round-end residual (win) | + | `round_residual_win` |
@@ -356,6 +368,8 @@ Each round, per-player `RoundStats.ProbabilitySwing` accumulates via ledger allo
 | Trade reallocation | ± | `trade_refund` |
 | Survival credit (if enabled) | + | `survival_credit` |
 | Exit frag (ignored) | 0 | `exit_frag_ignored` |
+
+Swing allocations to bots are dropped. CSC demos have no bots.
 
 Debug breakdown fields on `RoundStats` (not used in final rating):
 

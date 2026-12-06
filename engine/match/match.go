@@ -303,6 +303,10 @@ func (m *Match) Fact(f fact.Fact) error {
 		return m.collect(f)
 	case fact.Kill, fact.Hurt, fact.Flashed, fact.BombPlanted, fact.BombDefused, fact.BombExplode, fact.GrenadeThrow:
 		return m.collect(f)
+	case fact.WeaponFire, fact.ChickenDeath:
+		if m.live() {
+			return m.collect(f)
+		}
 	case fact.FreezeEnd:
 		return m.open(f.Snapshot, true)
 	case fact.RoundEnd:

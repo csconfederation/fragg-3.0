@@ -68,6 +68,8 @@ func Calc(r *round.Round, out *row.Round) {
 		case fact.BombPlanted:
 			if e.Before.Phase != round.Decided {
 				out.Planter, out.BombStartTick = f.Player.Steam64, f.Tick
+				t := out.Teams[fact.SideT]
+				t.TPlants, t.TAliveAtPlant = 1, e.Before.TAlive
 			}
 		case fact.BombDefused:
 			if e.Before.Phase != round.Decided {

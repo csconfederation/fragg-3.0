@@ -18,7 +18,7 @@ import (
 
 // testdata/golden holds the engine's payloads for the CI demos (testdata/ci at the root): the oracle's,
 // plus the approved changes (Core-planning#302, #303), each recorded in its PR. -update rewrites
-// them. Since #303 they are the v2 payload, compared whole.
+// them. They hold the full versioned payload.
 var update = flag.Bool("update", false, "rewrite testdata/golden from the current output")
 
 const (

@@ -208,6 +208,20 @@ func TestBomb(t *testing.T) {
 	if out.Planter != 1 || out.BombStartTick != 500 || !out.EndDueToBombEvent || out.Defuser != 0 || out.Players[1].ImpactPoints != 0.5 {
 		t.Errorf("explosion: %+v, planter points %v", out.Bomb, out.Players[1].ImpactPoints)
 	}
+	if tt := out.Teams[fact.SideT]; tt.TPlants != 1 || tt.TAliveAtPlant != 0 || out.Teams[fact.SideCT].TPlants != 0 {
+		t.Errorf("plant counts: %+v", tt.TeamObjectives)
+	}
+	// Ts alive at the plant, planter included; a decided-phase plant counts nothing.
+	planted := bomb(fact.BombPlanted{Player: p(1)}, round.PrePlant)
+	planted.Before.TAlive = 3
+	out = run(build(0, planted))
+	if tt := out.Teams[fact.SideT]; tt.TPlants != 1 || tt.TAliveAtPlant != 3 {
+		t.Errorf("alive at plant: %+v", tt.TeamObjectives)
+	}
+	out = run(build(0, bomb(fact.BombPlanted{Player: p(1)}, round.Decided)))
+	if tt := out.Teams[fact.SideT]; tt.TPlants != 0 || tt.TAliveAtPlant != 0 {
+		t.Errorf("decided plant: %+v", tt.TeamObjectives)
+	}
 	out = run(build(0,
 		bomb(fact.BombPlanted{Snapshot: fact.Snapshot{Tick: 500}, Player: p(1)}, round.PrePlant),
 		bomb(fact.BombDefused{Player: p(11)}, round.PostPlant),

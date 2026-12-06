@@ -83,8 +83,9 @@ type Blind struct {
 
 // Death is a counted enemy kill's victim.
 type Death struct {
-	Steam uint64
-	Tick  int
+	Steam   uint64
+	Tick    int
+	Ordinal int // index of the death in the round's event buffer
 }
 
 // kill is an enemy kill, kept for trades.
@@ -614,7 +615,7 @@ func (d *Deriver) trade(f fact.Kill, c *Context) {
 		}
 	}
 	d.kills[Actor(f.Killer)] = append(d.kills[Actor(f.Killer)],
-		&kill{Death: Death{f.Victim.Steam64, f.Tick}, team: *f.Victim.TeamStateID})
+		&kill{Death: Death{Steam: f.Victim.Steam64, Tick: f.Tick, Ordinal: len(d.cur.Events)}, team: *f.Victim.TeamStateID})
 }
 
 // Actor tells players apart for trades and deaths: bots share Steam64 0, so they go by user ID.

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/csconfederation/fragg-3.0/engine/calc/extended"
 	"github.com/csconfederation/fragg-3.0/engine/fact"
 	"github.com/csconfederation/fragg-3.0/engine/fold"
 	"github.com/csconfederation/fragg-3.0/engine/match"
@@ -15,7 +16,7 @@ import (
 // after its columns, and nothing else. Stats imports it field by field. Steam64s are decimal
 // strings.
 type Payload struct {
-	SchemaVersion int `json:"schemaVersion"` // 2; the oracle's payload has no version
+	SchemaVersion int `json:"schemaVersion"`
 	// EngineVersion is the fragg build, so Stats can tell which engine made a match (D50).
 	EngineVersion string `json:"engineVersion"`
 	FullStatsOK   bool   `json:"fullStatsOK"` // false: a score-only map, teams and score only (D9)
@@ -32,8 +33,11 @@ type Payload struct {
 	HeaderMatchID *string `json:"headerMatchID"`
 	Teams         []Team  `json:"teams"`
 	// Players holds each player's whole-match row (side 4) and side rows (2 T, 3 CT).
-	Players []*row.Player `json:"players,omitempty"`
-	Rounds  []Round       `json:"rounds,omitempty"`
+	Players    []*row.Player        `json:"players,omitempty"`
+	Rounds     []Round              `json:"rounds,omitempty"`
+	Kills      []extended.Kill      `json:"kills,omitzero"`
+	Weapons    []extended.Weapon    `json:"weapons,omitzero"`
+	OtherKills []extended.OtherKill `json:"otherKills,omitzero"`
 }
 
 // Team is a team's name, final score, and match stats (absent when score-only).
@@ -49,7 +53,7 @@ type Round struct {
 	Players []*row.Player `json:"players"`
 }
 
-const schemaVersion = 2
+const schemaVersion = 3
 
 // build is the payload for res: teams and score, and with a folded match (m, rounds) its rows, with
 // the constants applied (constants.go).

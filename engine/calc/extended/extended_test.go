@@ -101,3 +101,24 @@ func TestOrdinalsAndObservations(t *testing.T) {
 		}
 	}
 }
+
+// The avenged death's row is traded and the avenging kill is a trade kill, joined by ordinal.
+func TestTradedJoin(t *testing.T) {
+	a, b, c := &fact.Player{Steam64: 1, Side: fact.SideT}, &fact.Player{Steam64: 11, Side: fact.SideCT},
+		&fact.Player{Steam64: 12, Side: fact.SideCT}
+	w := 7
+	events := []round.Event{
+		{Event: match.Event{Fact: fact.Frame{}}},
+		{Event: match.Event{Fact: fact.Kill{Killer: a, Victim: b, Weapon: &w}}, Context: round.Context{Enemy: true}},
+		{Event: match.Event{Fact: fact.Kill{Killer: c, Victim: a, Weapon: &w}},
+			Context: round.Context{Enemy: true, Avenged: []round.Death{{Steam: 11, Ordinal: 1}}}},
+	}
+	rows := &row.Round{Players: map[uint64]*row.Player{1: {ID: row.ID{SteamID: "1", Side: 2}},
+		11: {ID: row.ID{SteamID: "11", Side: 3}}, 12: {ID: row.ID{SteamID: "12", Side: 3}}}}
+	s := New()
+	s.Round(&round.Round{Events: events, Commit: len(events)}, rows)
+	first, second := s.Kills[0], s.Kills[1]
+	if !first.Traded || first.IsTradeKill || second.Traded || !second.IsTradeKill {
+		t.Fatalf("first %+v, second %+v", first, second)
+	}
+}

@@ -133,7 +133,9 @@ type Hurt struct {
 	HealthDamageTaken int    // the HP the game removed (D1)
 }
 
-// WeaponFire is a shot, swing or throw.
+// WeaponFire is a shot, swing or throw: demoinfocs' WeaponFire, inferred from weapon state. It misses a
+// shot fired on the tick its shooter dies (about 0.1% of shots); the server's weapon_fire game event
+// catches those but drops whole sprays on some demos (3.7% of one map's shots), so it isn't used.
 type WeaponFire struct {
 	Tick    int
 	Shooter *Player

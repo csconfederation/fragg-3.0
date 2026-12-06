@@ -313,3 +313,22 @@ func TestJoinerCountsAlive(t *testing.T) {
 		t.Error("the joiner is not a member")
 	}
 }
+
+// A death's Ordinal is its kill's index in the round's event buffer, which the extended kill rows join on.
+func TestDeathOrdinalIsBufferIndex(t *testing.T) {
+	tr := newRound()
+	for _, e := range []match.Event{
+		{Fact: fact.Frame{}, Live: true},
+		{Fact: killAt(100, player(1), player(11)), Live: true},
+		{Fact: fact.Frame{}, Live: true},
+		{Fact: killAt(150, player(12), player(1)), Live: true},
+	} {
+		if err := tr.Event(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	avenged := tr.cur.Events[3].Avenged
+	if len(avenged) != 1 || avenged[0].Ordinal != 1 || avenged[0].Steam != 11 {
+		t.Fatalf("avenged %+v, want the death at ordinal 1", avenged)
+	}
+}

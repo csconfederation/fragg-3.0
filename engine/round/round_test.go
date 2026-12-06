@@ -54,16 +54,16 @@ func TestTrades(t *testing.T) {
 	}{
 		{"320 ticks is in the window",
 			[]fact.Kill{killAt(1000, player(1), player(11)), killAt(1320, player(12), player(1))},
-			[]Death{{11, 1000}}},
+			[]Death{{Steam: 11, Tick: 1000}}},
 		{"321 ticks is not",
 			[]fact.Kill{killAt(1000, player(1), player(11)), killAt(1321, player(12), player(1))}, nil},
 		{"same tick, in event order",
 			[]fact.Kill{killAt(1000, player(1), player(11)), killAt(1000, player(12), player(1))},
-			[]Death{{11, 1000}}},
+			[]Death{{Steam: 11, Tick: 1000}}},
 		{"every avenged death, oldest first",
 			[]fact.Kill{killAt(1000, player(1), player(11)), killAt(1100, player(1), player(12)),
 				killAt(1200, player(13), player(1))},
-			[]Death{{11, 1000}, {12, 1100}}},
+			[]Death{{Steam: 11, Tick: 1000}, {Steam: 12, Tick: 1100}}},
 		{"team kill trades nothing",
 			[]fact.Kill{killAt(1000, player(1), player(11)), killAt(1100, player(2), player(1))}, nil},
 		{"suicide trades nothing",
@@ -105,7 +105,7 @@ func TestTradedOnce(t *testing.T) {
 	if err := tr.kill(killAt(1200, player(12), bot), match.Roster{}, &c); err != nil {
 		t.Fatal(err)
 	}
-	if want := []Death{{11, 1000}, {12, 1100}}; !reflect.DeepEqual(c.Avenged, want) {
+	if want := []Death{{Steam: 11, Tick: 1000}, {Steam: 12, Tick: 1100}}; !reflect.DeepEqual(c.Avenged, want) {
 		t.Fatalf("avenged %v, want %v", c.Avenged, want)
 	}
 	c = Context{}
@@ -133,7 +133,7 @@ func TestBotsTradeTheirOwnKills(t *testing.T) {
 	if err := tr.kill(killAt(1200, player(13), a), match.Roster{}, &c); err != nil {
 		t.Fatal(err)
 	}
-	if want := []Death{{11, 1000}}; !reflect.DeepEqual(c.Avenged, want) {
+	if want := []Death{{Steam: 11, Tick: 1000}}; !reflect.DeepEqual(c.Avenged, want) {
 		t.Errorf("avenged %v, want %v", c.Avenged, want)
 	}
 }
@@ -311,5 +311,24 @@ func TestJoinerCountsAlive(t *testing.T) {
 	}
 	if !tr.isMember(3) {
 		t.Error("the joiner is not a member")
+	}
+}
+
+// A death's Ordinal is its kill's index in the round's event buffer, which the extended kill rows join on.
+func TestDeathOrdinalIsBufferIndex(t *testing.T) {
+	tr := newRound()
+	for _, e := range []match.Event{
+		{Fact: fact.Frame{}, Live: true},
+		{Fact: killAt(100, player(1), player(11)), Live: true},
+		{Fact: fact.Frame{}, Live: true},
+		{Fact: killAt(150, player(12), player(1)), Live: true},
+	} {
+		if err := tr.Event(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	avenged := tr.cur.Events[3].Avenged
+	if len(avenged) != 1 || avenged[0].Ordinal != 1 || avenged[0].Steam != 11 {
+		t.Fatalf("avenged %+v, want the death at ordinal 1", avenged)
 	}
 }

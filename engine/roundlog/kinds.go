@@ -16,6 +16,7 @@ var kinds = func() map[string]reflect.Type {
 	m := map[string]reflect.Type{}
 	for _, f := range []fact.Fact{fact.Header{}, fact.ServerInfo{}, fact.RoundStart{}, fact.Frame{}, fact.FreezeEnd{},
 		fact.RoundEnd{}, fact.ScoreUpdated{}, fact.RoundEndOfficial{}, fact.Kill{}, fact.Hurt{}, fact.Flashed{},
+		fact.WeaponFire{}, fact.ChickenDeath{},
 		fact.BombPlanted{}, fact.BombDefused{}, fact.BombExplode{}, fact.GrenadeThrow{}, fact.TeamChange{},
 		fact.PlayerInfo{}, fact.Connect{}, fact.Disconnect{}, fact.Footstep{}, fact.GamePhase{},
 		fact.WinPanelMatch{}} {

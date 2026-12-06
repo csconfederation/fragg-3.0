@@ -62,6 +62,10 @@ type TeamObjectives struct {
 	CtWinPoints    float64 `json:"ctWinPoints"`
 	TImpactPoints  float64 `json:"TImpactPoints"`
 	CtImpactPoints float64 `json:"ctImpactPoints"`
+	// TPlants is the T rounds with a plant; TAliveAtPlant sums the Ts alive at each plant, planter
+	// included, so Stats can show plant rate and average Ts alive at the plant (Core-planning#774).
+	TPlants       int `json:"TPlants"`
+	TAliveAtPlant int `json:"TAliveAtPlant"`
 }
 
 type TeamMeta struct {

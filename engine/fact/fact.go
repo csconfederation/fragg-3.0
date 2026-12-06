@@ -108,10 +108,20 @@ type RoundEndOfficial struct{ Snapshot }
 // the event has none.
 type Kill struct {
 	Snapshot
-	Killer, Victim, Assister *Player
-	Weapon                   *int
-	Headshot                 bool
-	AssistedFlash            bool
+	Killer, Victim, Assister           *Player
+	Weapon                             *int
+	Headshot                           bool
+	AssistedFlash                      bool
+	WeaponRaw                          string      `json:",omitempty"`
+	ThroughSmoke, NoScope, KillerBlind bool        `json:",omitempty"`
+	Penetrated                         int         `json:",omitempty"`
+	Distance                           float64     `json:",omitempty"`
+	KillerAirborne, VictimAirborne     *bool       `json:",omitempty"`
+	KillerScoped, KillerDucking        *bool       `json:",omitempty"`
+	KillerHP, KillerEquip, VictimEquip *int        `json:",omitempty"`
+	KillerPos, VictimPos               *[3]float64 `json:",omitempty"`
+	VictimBlindRemaining               *float64    `json:",omitempty"`
+	VictimPlanting, VictimDefusing     *bool       `json:",omitempty"`
 }
 
 // Hurt is damage taken. Attacker is nil for world damage.
@@ -119,7 +129,24 @@ type Hurt struct {
 	Snapshot
 	Player, Attacker  *Player
 	Weapon            *int
-	HealthDamageTaken int // the HP the game removed (D1)
+	WeaponRaw         string `json:",omitempty"`
+	HealthDamageTaken int    // the HP the game removed (D1)
+}
+
+// WeaponFire is a shot, swing or throw: demoinfocs' WeaponFire, inferred from weapon state. It misses a
+// shot fired on the tick its shooter dies (about 0.1% of shots); the server's weapon_fire game event
+// catches those but drops whole sprays on some demos (3.7% of one map's shots), so it isn't used.
+type WeaponFire struct {
+	Tick    int
+	Shooter *Player
+	Weapon  int
+}
+
+// ChickenDeath is an OtherDeath for either of the parser's chicken types.
+type ChickenDeath struct {
+	Tick   int
+	Killer *Player
+	Weapon *int
 }
 
 // Flashed is a player blinded by a flashbang; Duration is the event's blind time (seconds).
@@ -211,6 +238,8 @@ func (GamePhase) fact()        {}
 func (WinPanelMatch) fact()    {}
 func (Kill) fact()             {}
 func (Hurt) fact()             {}
+func (WeaponFire) fact()       {}
+func (ChickenDeath) fact()     {}
 func (Flashed) fact()          {}
 func (BombPlanted) fact()      {}
 func (BombDefused) fact()      {}

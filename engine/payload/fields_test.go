@@ -11,10 +11,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/csconfederation/fragg-3.0/engine/calc/extended"
 	"github.com/csconfederation/fragg-3.0/engine/row"
 )
 
-// fields.tsv lists every JSON field of the payload per scope (match, team, player, round) with its
+// fields.tsv lists every JSON field of the payload per scope (match and each row type) with its
 // JSON type, Go type, owning struct and constants. Stats CI checks it against the Prisma columns.
 // Regenerate with `go test ./engine/payload -run TestFieldList -update`.
 const fieldsFile = "fields.tsv"
@@ -27,14 +28,17 @@ func scopeTypes() map[string]reflect.Type {
 		return f.Type.Elem().Elem()
 	}
 	return map[string]reflect.Type{
-		"match":  pt,
-		"team":   reflect.TypeOf(Team{}),
-		"player": elem("Players"),
-		"round":  reflect.TypeOf(Round{}),
+		"match":     pt,
+		"team":      reflect.TypeOf(Team{}),
+		"player":    elem("Players"),
+		"round":     reflect.TypeOf(Round{}),
+		"kill":      reflect.TypeFor[extended.Kill](),
+		"weapon":    reflect.TypeFor[extended.Weapon](),
+		"otherKill": reflect.TypeFor[extended.OtherKill](),
 	}
 }
 
-var scopeOrder = []string{"match", "team", "player", "round"}
+var scopeOrder = []string{"match", "team", "player", "round", "kill", "weapon", "otherKill"}
 
 // constantScopes are the constants' scopes by field scope.
 var constantScopes = map[string][]string{
@@ -57,7 +61,7 @@ func jsonType(sf reflect.StructField) string {
 		s = "boolean"
 	case reflect.String:
 		s = "string"
-	case reflect.Slice:
+	case reflect.Slice, reflect.Array:
 		s = "array"
 	case reflect.Int, reflect.Int64, reflect.Uint64, reflect.Float64:
 		s = "number"
@@ -157,23 +161,29 @@ func TestFieldList(t *testing.T) {
 	// The marshalled keys, not the reflected ones: encoding/json drops a name found twice at one
 	// depth, so a dropped field fails here.
 	names := listed(t)
-	for scope, n := range map[string]int{"match": 13, "team": 35, "player": 168, "round": 18} {
+	for scope, n := range map[string]int{"match": 16, "team": 37, "player": 168, "round": 18, "kill": 42, "weapon": 8, "otherKill": 6} {
 		if len(names[scope]) != n {
 			t.Errorf("%s has %d fields, want %d", scope, len(names[scope]), n)
 		}
 	}
 	full := &Payload{Teams: []Team{{Name: "a", Team: &row.Team{}}},
 		Players: []*row.Player{{}},
-		Rounds:  []Round{{Round: &row.Round{}, Players: []*row.Player{{}}}}}
+		Kills:   []extended.Kill{}, Weapons: []extended.Weapon{}, OtherKills: []extended.OtherKill{},
+		Rounds: []Round{{Round: &row.Round{}, Players: []*row.Player{{}}}}}
 	equalKeys(t, "full match", keys(t, full), names["match"])
 	equalKeys(t, "full team", keys(t, full.Teams[0]), names["team"])
 	equalKeys(t, "full player", keys(t, full.Players[0]), names["player"])
 	equalKeys(t, "full round", keys(t, full.Rounds[0]), names["round"])
 	equalKeys(t, "round player", keys(t, full.Rounds[0].Players[0]), names["player"])
+	equalKeys(t, "kill", keys(t, extended.Kill{}), names["kill"])
+	equalKeys(t, "weapon", keys(t, extended.Weapon{}), names["weapon"])
+	equalKeys(t, "other kill", keys(t, extended.OtherKill{}), names["otherKill"])
 
 	scoreOnly := &Payload{Teams: []Team{{Name: "a"}}} // D9: teams and score only
 	equalKeys(t, "score-only match", keys(t, scoreOnly),
-		slices.DeleteFunc(slices.Clone(names["match"]), func(k string) bool { return k == "players" || k == "rounds" }))
+		slices.DeleteFunc(slices.Clone(names["match"]), func(k string) bool {
+			return slices.Contains([]string{"players", "rounds", "kills", "weapons", "otherKills"}, k)
+		}))
 	equalKeys(t, "score-only team", keys(t, scoreOnly.Teams[0]), []string{"name", "score"})
 }
 

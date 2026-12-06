@@ -9,6 +9,7 @@ import (
 	"io"
 
 	"github.com/csconfederation/fragg-3.0/engine/calc"
+	"github.com/csconfederation/fragg-3.0/engine/calc/extended"
 	"github.com/csconfederation/fragg-3.0/engine/fact"
 	"github.com/csconfederation/fragg-3.0/engine/fold"
 	"github.com/csconfederation/fragg-3.0/engine/ingest"
@@ -53,7 +54,7 @@ func rejection(res *match.Result, cause error) *Rejection {
 // Run parses r and returns the payload and the match result. A map the rounds don't cover (D9) is a score-only
 // payload; a stream that breaks after the match ended still yields the full payload.
 func Run(ctx context.Context, r io.Reader) (*Payload, *match.Result, error) {
-	s := &rows{rows: map[*match.Round]*row.Round{}}
+	s := &rows{rounds: map[*match.Round]*round.Round{}}
 	d := round.NewDeriver(s)
 	m := match.New(d)
 	term, _ := ingest.Run(ctx, r, m)
@@ -80,21 +81,26 @@ func Run(ctx context.Context, r io.Reader) (*Payload, *match.Result, error) {
 		return build(res, nil, nil), res, nil
 	}
 	rounds := make([]*row.Round, 0, len(res.Rounds))
-	for _, r := range res.Rounds {
-		rounds = append(rounds, s.rows[r])
+	extra := extended.New()
+	for _, key := range res.Rounds {
+		r := s.rounds[key]
+		rr := calc.Run(r)
+		rounds = append(rounds, rr)
+		extra.Round(r, rr)
 	}
 	folded, err := fold.Fold(rounds)
 	if err != nil {
 		return nil, nil, err
 	}
-	return build(res, folded, rounds), res, nil
+	p := build(res, folded, rounds)
+	p.Kills, p.Weapons, p.OtherKills = extra.Kills, extra.Weapons(), extra.OtherKills
+	return p, res, nil
 }
 
-// rows takes each committed round from the Deriver and keeps its calculated rows, by the lifecycle's
-// round: the Deriver also hands over rounds the lifecycle later supersedes, which the fold never reads.
-type rows struct{ rows map[*match.Round]*row.Round }
+// rows retains committed rounds by lifecycle identity. A later restore can supersede them.
+type rows struct{ rounds map[*match.Round]*round.Round }
 
 func (s *rows) Round(r *round.Round) error {
-	s.rows[r.Key] = calc.Run(r)
+	s.rounds[r.Key] = r
 	return nil
 }

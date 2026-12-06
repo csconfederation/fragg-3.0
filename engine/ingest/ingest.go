@@ -28,7 +28,8 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 	defer p.Close()
 
 	var sinkErr error
-	emit := func(f fact.Fact) {
+	var pendingKill *fact.Kill
+	deliver := func(f fact.Fact) {
 		if sinkErr != nil {
 			return
 		}
@@ -36,6 +37,16 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 			sinkErr = err
 			cancel(err)
 		}
+	}
+	flushKill := func() {
+		if pendingKill != nil {
+			deliver(*pendingKill)
+			pendingKill = nil
+		}
+	}
+	emit := func(f fact.Fact) {
+		flushKill()
+		deliver(f)
 	}
 	gs := p.GameState()
 	tick := gs.IngameTick
@@ -78,7 +89,9 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 	})
 	p.RegisterEventHandler(func(e events.Kill) {
 		f := fact.Kill{Snapshot: snap(), Killer: actor(e.Killer), Victim: actor(e.Victim), Assister: actor(e.Assister),
-			Weapon: equipment(e.Weapon), Headshot: e.IsHeadshot, AssistedFlash: e.AssistedFlash}
+			Weapon: equipment(e.Weapon), Headshot: e.IsHeadshot, AssistedFlash: e.AssistedFlash,
+			ThroughSmoke: e.ThroughSmoke, NoScope: e.NoScope, KillerBlind: e.AttackerBlind,
+			Penetrated: e.PenetratedObjects, Distance: float64(e.Distance)}
 		if f.Weapon == nil { // demoinfocs v6 can leave a grenade's weapon unresolved; the oracle dereferences nil
 			f.Weapon = equipment(&common.Equipment{Type: common.EqUnknown})
 		}
@@ -89,11 +102,39 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 				}
 			}
 		}
-		emit(f)
+		flushKill()
+		observeKill(&f, e)
+		pendingKill = &f
+	})
+	p.RegisterEventHandler(func(e events.GenericGameEvent) {
+		if e.Name != "player_death" {
+			return
+		}
+		// Demoinfocs dispatches the typed death just before this one. It skips the typed death only while no player is
+		// known, which can't be a kill in a live round.
+		if pendingKill == nil {
+			return
+		}
+		pendingKill.WeaponRaw = e.Data["weapon"].GetValString()
+		deliver(*pendingKill)
+		pendingKill = nil
 	})
 	p.RegisterEventHandler(func(e events.PlayerHurt) {
 		emit(fact.Hurt{Snapshot: snap(), Player: actor(e.Player), Attacker: actor(e.Attacker),
-			Weapon: equipment(e.Weapon), HealthDamageTaken: e.HealthDamageTaken})
+			Weapon: equipment(e.Weapon), WeaponRaw: e.WeaponString,
+			HealthDamageTaken: e.HealthDamageTaken})
+	})
+	p.RegisterEventHandler(func(e events.WeaponFire) {
+		f := fact.WeaponFire{Tick: tick(), Shooter: identity(e.Shooter)}
+		if e.Weapon != nil {
+			f.Weapon = int(e.Weapon.Type)
+		}
+		emit(f)
+	})
+	p.RegisterEventHandler(func(e events.OtherDeath) {
+		if isChicken(e.OtherType) {
+			emit(fact.ChickenDeath{Tick: tick(), Killer: identity(e.Killer), Weapon: equipment(e.Weapon)})
+		}
 	})
 	p.RegisterEventHandler(func(e events.PlayerFlashed) {
 		emit(fact.Flashed{Tick: tick(), Player: actor(e.Player), Attacker: actor(e.Attacker),
@@ -150,6 +191,7 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 	})
 
 	err := p.ParseToEnd(ctx)
+	flushKill()
 	term := terminal(err, ctx.Err() != nil)
 	term.End = snap()
 	return term, sinkErr
@@ -213,6 +255,14 @@ func actor(pl *common.Player) *fact.Player {
 	}
 	f := player(pl, false)
 	return &f
+}
+
+// identity is sufficient for events that need no event-time player state.
+func identity(pl *common.Player) *fact.Player {
+	if pl == nil {
+		return nil
+	}
+	return &fact.Player{Steam64: pl.SteamID64, IsBot: pl.IsBot, UserID: pl.UserID, Side: fact.Side(pl.Team)}
 }
 
 // equipment is an event's weapon type, nil when the event has none.

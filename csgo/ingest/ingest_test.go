@@ -12,18 +12,21 @@ import (
 
 func TestCheckRules(t *testing.T) {
 	for _, tt := range []struct {
-		tickRate float64
-		rounds   string
-		want     string
+		tickRate   float64
+		rounds, ot string
+		want       string
 	}{
-		{128, "30", ""},
-		{64, "30", "tick rate 64, want 128"},
-		{128, "24", `mp_maxrounds "24", want 30`},
-		{128, "", `mp_maxrounds "", want 30`},
+		{128, "30", "", ""},
+		{128, "30", "6", ""},
+		{64, "30", "", "tick rate 64, want 128"},
+		{128, "24", "", `mp_maxrounds "24", want 30`},
+		{128, "", "", `mp_maxrounds "", want 30`},
+		{128, "30", "10", `mp_overtime_maxrounds "10", want 6`},
 	} {
-		err := checkRules(tt.tickRate, tt.rounds)
+		convars := map[string]string{"mp_maxrounds": tt.rounds, "mp_overtime_maxrounds": tt.ot}
+		err := checkRules(tt.tickRate, convars)
 		if tt.want == "" && err != nil || tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)) {
-			t.Errorf("tick rate %g, rounds %q: got %v, want %q", tt.tickRate, tt.rounds, err, tt.want)
+			t.Errorf("%g/%q/%q: got %v, want %q", tt.tickRate, tt.rounds, tt.ot, err, tt.want)
 		}
 	}
 }

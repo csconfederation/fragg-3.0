@@ -70,8 +70,7 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 	}
 
 	// TickRate can use the header before ServerInfo arrives. Require the server's tick rate.
-	var serverInfo, validated bool
-	var rulesErr error
+	var serverInfo bool
 	p.RegisterNetMessageHandler(func(m *msg.CSVCMsg_ServerInfo) {
 		serverInfo = m.GetTickInterval() != 0
 		emit(fact.ServerInfo{Map: m.GetMapName()})
@@ -80,16 +79,6 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 		emit(fact.RoundStart{Tick: tick(), RoundsPlayed: gs.TotalRoundsPlayed()})
 	})
 	p.RegisterEventHandler(func(events.FrameDone) {
-		if !validated && serverInfo {
-			if maxRounds := gs.Rules().ConVars()["mp_maxrounds"]; maxRounds != "" {
-				rulesErr = checkRules(p.TickRate(), maxRounds)
-				if rulesErr != nil {
-					p.Cancel()
-					return
-				}
-				validated = true
-			}
-		}
 		emit(fact.Frame{Tick: tick(), Frame: p.CurrentFrame(), Sample: snap})
 	})
 	p.RegisterEventHandler(func(events.RoundFreezetimeEnd) {
@@ -232,14 +221,11 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 	if sinkErr != nil {
 		return term, sinkErr
 	}
-	if rulesErr != nil {
-		return term, rulesErr
-	}
 	if errors.Is(err, dem.ErrCancelled) && ctx.Err() != nil {
 		term.Err = ctx.Err()
 	} else if !serverInfo {
 		return term, errors.New("CS:GO demo is missing server tick rate")
-	} else if err := checkRules(p.TickRate(), gs.Rules().ConVars()["mp_maxrounds"]); err != nil {
+	} else if err := checkRules(p.TickRate(), gs.Rules().ConVars()); err != nil {
 		return term, err
 	}
 	return term, nil
@@ -259,13 +245,18 @@ func parseHeader(p dem.Parser) (header common.DemoHeader, err error) {
 	return p.ParseHeader()
 }
 
-func checkRules(tickRate float64, maxRounds string) error {
+// checkRules accepts only the rules the engine is given: MR15 at 128 tick, with the default 6-round overtime that
+// the clinch rule assumes. The convars are the demo's final values.
+func checkRules(tickRate float64, convars map[string]string) error {
 	if tickRate != float64(Rules.TickRate) {
 		return fmt.Errorf("CS:GO demo tick rate %g, want %d", tickRate, Rules.TickRate)
 	}
 	want := Rules.MR * 2
-	if rounds, err := strconv.Atoi(maxRounds); err != nil || rounds != want {
+	if maxRounds := convars["mp_maxrounds"]; maxRounds != strconv.Itoa(want) {
 		return fmt.Errorf("CS:GO demo mp_maxrounds %q, want %d", maxRounds, want)
+	}
+	if ot := convars["mp_overtime_maxrounds"]; ot != "" && ot != "6" {
+		return fmt.Errorf("CS:GO demo mp_overtime_maxrounds %q, want 6", ot)
 	}
 	return nil
 }

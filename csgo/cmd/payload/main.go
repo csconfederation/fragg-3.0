@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 
@@ -46,8 +47,11 @@ func main() {
 		status["error"] = err.Error()
 		return
 	}
-	defer out.Close()
 	zw := gzip.NewWriter(out)
-	defer zw.Close()
-	zw.Write(b)
+	_, err = zw.Write(b)
+	// A batch run trusts the status line, so a short write must not look like success.
+	if err = errors.Join(err, zw.Close(), out.Close()); err != nil {
+		status["error"] = "write: " + err.Error()
+		os.Remove(os.Args[2])
+	}
 }

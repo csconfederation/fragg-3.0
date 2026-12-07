@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime/debug"
 
 	"github.com/csconfederation/fragg-3.0/csgo/ingest"
 	"github.com/csconfederation/fragg-3.0/engine/payload"
@@ -37,6 +38,7 @@ func main() {
 		status["error"] = err.Error()
 		return
 	}
+	p.EngineVersion = version()
 	b, err := json.Marshal(p)
 	if err != nil {
 		status["error"] = "encode: " + err.Error()
@@ -54,4 +56,23 @@ func main() {
 		status["error"] = "write: " + err.Error()
 		os.Remove(os.Args[2])
 	}
+}
+
+// version stamps the payload with this build. The engine is a local replace here, so payload's own stamp
+// would read "devel", and Stats records which build wrote a match (D50).
+func version() string {
+	v := "csgo-devel"
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return v
+	}
+	for _, s := range bi.Settings {
+		switch {
+		case s.Key == "vcs.revision":
+			v = "csgo-" + s.Value[:min(len(s.Value), 12)]
+		case s.Key == "vcs.modified" && s.Value == "true":
+			defer func() { v += "+dirty" }()
+		}
+	}
+	return v
 }

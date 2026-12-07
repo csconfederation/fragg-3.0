@@ -12,7 +12,7 @@ import (
 
 func newRound(num int, freeze bool, tEquip, ctEquip int) *round.Round {
 	open := fact.Snapshot{Players: []fact.Player{{EquipValue: tEquip}, {EquipValue: tEquip + 200}, {EquipValue: ctEquip}}}
-	return &round.Round{Num: num, FreezeEnd: freeze, TClan: "a", CTClan: "b", Open: open,
+	return &round.Round{Rules: fact.CS2, Num: num, FreezeEnd: freeze, TClan: "a", CTClan: "b", Open: open,
 		Roster: match.Roster{T: []int{0, 1}, CT: []int{2}}, OpenMembers: map[uint64]match.Member{1: {}, 2: {}, 0: {}}}
 }
 

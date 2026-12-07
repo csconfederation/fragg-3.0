@@ -38,7 +38,7 @@ func TestPostPlantClockAllocation(t *testing.T) {
 				alive[id] = true
 			}
 			before := clockTestSwing(s)
-			s.creditClockDrift(plantTick+20*fact.TickRate, alive)
+			s.creditClockDrift(plantTick+20*fact.CS2.TickRate, alive)
 			assertClockTestChange(t, before, clockTestSwing(s), tc.wantChange)
 			if s.previousClock != 20 {
 				t.Errorf("prior read clock = %g, want 20", s.previousClock)
@@ -71,7 +71,7 @@ func TestPostPlantClockKillRead(t *testing.T) {
 				t1 := fact.Player{Steam64: 1, Side: fact.SideT, EquipValue: 4000}
 				t2 := fact.Player{Steam64: 2, Side: fact.SideT, EquipValue: 4000}
 				ct := fact.Player{Steam64: 3, Side: fact.SideCT, EquipValue: 4000}
-				s.kill(fact.Kill{Snapshot: fact.Snapshot{Tick: plantTick + 20*fact.TickRate}, Killer: &ct, Victim: &t2},
+				s.kill(fact.Kill{Snapshot: fact.Snapshot{Tick: plantTick + 20*fact.CS2.TickRate}, Killer: &ct, Victim: &t2},
 					&round.Event{Context: round.Context{Victim: true, Enemy: true, Before: before,
 						Alive: []fact.Player{t1, ct, {Steam64: 4, Side: fact.SideCT, EquipValue: 4000}},
 					}})
@@ -84,8 +84,8 @@ func TestPostPlantClockKillRead(t *testing.T) {
 
 func newClockTestRound() *state {
 	s := &state{
-		r: &round.Round{},
-		t: NewSwingTrackerWithConfig(ratingswing.DefaultConfig()),
+		r: &round.Round{Rules: fact.CS2},
+		t: NewSwingTrackerWithConfig(ratingswing.DefaultConfig(), fact.CS2.TickRate),
 		rows: map[uint64]*member{
 			1: {side: fact.SideT}, 2: {side: fact.SideT},
 			3: {side: fact.SideCT}, 4: {side: fact.SideCT},

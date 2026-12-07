@@ -21,7 +21,7 @@ func Calc(r *round.Round, out *row.Round) {
 	for side, b := range map[fact.Side][2]row.Buy{fact.SideT: {t, ct}, fact.SideCT: {ct, t}} {
 		tm := out.Teams[side]
 		tm.Buy = b[0]
-		if r.Num == fact.FirstPistolRound || r.Num == fact.SecondPistolRound {
+		if r.Rules.IsPistolRound(r.Num) {
 			tm.Pistols = 1
 		}
 		switch b[0] {
@@ -77,7 +77,7 @@ func Calc(r *round.Round, out *row.Round) {
 
 // buy classifies side's buy from the round's open snapshot.
 func buy(r *round.Round, side fact.Side) row.Buy {
-	if r.Num == fact.FirstPistolRound || r.Num == fact.SecondPistolRound {
+	if r.Rules.IsPistolRound(r.Num) {
 		return row.BuyPistol
 	}
 	members := r.Roster.Members(r.Open, side)

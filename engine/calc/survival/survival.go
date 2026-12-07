@@ -72,5 +72,5 @@ func Calc(r *round.Round, out *row.Round) {
 }
 
 func seconds(r *round.Round, tick int) float64 {
-	return float64(tick-r.StartTick) / float64(fact.TickRate)
+	return float64(tick-r.StartTick) / float64(r.Rules.TickRate)
 }

@@ -83,9 +83,9 @@ func run(path string, rounds []string, out string, dry bool) error {
 	sum := sha256.New()
 
 	h := &handover{want: want, all: all, got: map[*match.Round]*round.Round{}}
-	d := round.NewDeriver(h)
+	d := round.NewDeriver(fact.CS2, h)
 	rec := &roundlog.Recorder{Next: d, Want: func(n int) bool { return all || want[n] }}
-	m := match.New(rec)
+	m := match.New(fact.CS2, rec)
 	term, _ := ingest.Run(context.Background(), io.TeeReader(f, sum), m)
 	res, err := m.Finish(term)
 	if err != nil {

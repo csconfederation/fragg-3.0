@@ -23,7 +23,7 @@ func killAt(tick int, killer, victim *fact.Player) fact.Kill {
 }
 
 func newRound() *Deriver {
-	d := NewDeriver(nil)
+	d := NewDeriver(fact.CS2, nil)
 	ms := map[uint64]match.Member{}
 	for _, id := range []uint64{1, 2, 11, 12, 13} {
 		ms[id] = match.Member{Steam64: id}
@@ -238,7 +238,7 @@ func TestDisconnectRecountsMembersOnly(t *testing.T) {
 // Bots share Steam64 0, so deaths go by actor: one bot's death leaves another bot alive at a
 // disconnect recount (keyed by Steam64, every bot counted dead, and the counts went negative).
 func TestBotDeathsByActor(t *testing.T) {
-	tr := NewDeriver(nil)
+	tr := NewDeriver(fact.CS2, nil)
 	ms := map[uint64]match.Member{1: {Steam64: 1}, 0: {Steam64: 0, IsBot: true}, 11: {Steam64: 11}, 12: {Steam64: 12}, 13: {Steam64: 13}}
 	tr.Open(&match.Round{Num: 1, Members: ms, InitT: 3, InitCT: 3}, fact.Snapshot{}, match.Roster{})
 	bot := func(user int, alive bool) *fact.Player {

@@ -54,10 +54,19 @@ func rejection(res *match.Result, cause error) *Rejection {
 // Run parses r and returns the payload and the match result. A map the rounds don't cover (D9) is a score-only
 // payload; a stream that breaks after the match ended still yields the full payload.
 func Run(ctx context.Context, r io.Reader) (*Payload, *match.Result, error) {
+	return RunWith(ctx, r, ingest.Run, fact.CS2)
+}
+
+// RunWith builds the payload from run's fact stream using the supplied match rules.
+// A non-nil error from run aborts payload construction regardless of the terminal state.
+func RunWith(ctx context.Context, r io.Reader, run func(context.Context, io.Reader, fact.Sink) (fact.Terminal, error), rules fact.Rules) (*Payload, *match.Result, error) {
 	s := &rows{rounds: map[*match.Round]*round.Round{}}
-	d := round.NewDeriver(s)
-	m := match.New(d)
-	term, _ := ingest.Run(ctx, r, m)
+	d := round.NewDeriver(rules, s)
+	m := match.New(rules, d)
+	term, err := run(ctx, r, m)
+	if err != nil {
+		return nil, nil, err
+	}
 	res, err := m.Finish(term)
 	var inv *match.InvariantError
 	switch {
@@ -78,7 +87,7 @@ func Run(ctx context.Context, r io.Reader) (*Payload, *match.Result, error) {
 		return nil, nil, err
 	}
 	if res.Outcome != match.Ended {
-		return build(res, nil, nil), res, nil
+		return build(rules, res, nil, nil), res, nil
 	}
 	rounds := make([]*row.Round, 0, len(res.Rounds))
 	extra := extended.New()
@@ -88,11 +97,11 @@ func Run(ctx context.Context, r io.Reader) (*Payload, *match.Result, error) {
 		rounds = append(rounds, rr)
 		extra.Round(r, rr)
 	}
-	folded, err := fold.Fold(rounds)
+	folded, err := fold.Fold(rounds, rules)
 	if err != nil {
 		return nil, nil, err
 	}
-	p := build(res, folded, rounds)
+	p := build(rules, res, folded, rounds)
 	p.Kills, p.Weapons, p.OtherKills = extra.Kills, extra.Weapons(), extra.OtherKills
 	return p, res, nil
 }

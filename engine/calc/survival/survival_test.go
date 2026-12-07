@@ -22,7 +22,7 @@ func TestCalc(t *testing.T) {
 	end := round.Event{Event: match.Event{Fact: fact.RoundEnd{Snapshot: fact.Snapshot{Tick: 4000}, Winner: fact.SideT}, Live: true,
 		Win: true, Winner: "a"}}
 	late := kill(c3, 4100, round.State{}, true) // after the commit
-	r := &round.Round{StartTick: 1000, InitT: 2, InitCT: 3, TClan: "a", CTClan: "b",
+	r := &round.Round{Rules: fact.CS2, StartTick: 1000, InitT: 2, InitCT: 3, TClan: "a", CTClan: "b",
 		OpenMembers: map[uint64]match.Member{
 			1: {Steam64: 1, Side: fact.SideT, TeamID: 2, Clan: "a"}, 2: {Steam64: 2, Side: fact.SideT, TeamID: 2, Clan: "a"},
 			3: {Steam64: 3, Side: fact.SideCT, TeamID: 3, Clan: "b"}, 4: {Steam64: 4, Side: fact.SideCT, TeamID: 3, Clan: "b"},
@@ -62,7 +62,7 @@ func TestDisconnectedIsNotASave(t *testing.T) {
 	end := round.Event{Event: match.Event{Fact: fact.RoundEnd{Snapshot: fact.Snapshot{Tick: 4000}, Winner: fact.SideT}, Live: true,
 		Win: true, Winner: "a"}}
 	left := round.Event{Event: match.Event{Fact: fact.Disconnect{Steam64: 4}, Live: true}}
-	r := &round.Round{StartTick: 1000, TClan: "a", CTClan: "b",
+	r := &round.Round{Rules: fact.CS2, StartTick: 1000, TClan: "a", CTClan: "b",
 		OpenMembers: map[uint64]match.Member{
 			2: {Steam64: 2, Side: fact.SideT, TeamID: 2, Clan: "a"},
 			3: {Steam64: 3, Side: fact.SideCT, TeamID: 3, Clan: "b"}, 4: {Steam64: 4, Side: fact.SideCT, TeamID: 3, Clan: "b"}},
@@ -87,7 +87,7 @@ func TestDisconnectedIsNotASave(t *testing.T) {
 func TestPlacementWithJoiner(t *testing.T) {
 	t1 := &fact.Player{Steam64: 1, Side: fact.SideT}
 	join := round.Event{Event: match.Event{Fact: fact.TeamChange{}, Live: true, Join: &match.Member{Steam64: 2, Side: fact.SideT, TeamID: 2, Clan: "a"}}}
-	r := &round.Round{StartTick: 0, InitT: 1, TClan: "a", CTClan: "b",
+	r := &round.Round{Rules: fact.CS2, StartTick: 0, InitT: 1, TClan: "a", CTClan: "b",
 		OpenMembers: map[uint64]match.Member{1: {Steam64: 1, Side: fact.SideT, TeamID: 2, Clan: "a"}},
 		Events:      []round.Event{join, kill(t1, 640, round.State{TAlive: 1}, true)}, Commit: 2}
 	out := &row.Round{Players: map[uint64]*row.Player{1: {}, 2: {}}, Teams: map[fact.Side]*row.Team{fact.SideT: {}, fact.SideCT: {}}}

@@ -121,11 +121,11 @@ func (c *collector) Round(r *round.Round) error {
 	plantTick, winTick, defused := -1, 0, false
 	add := func(kind string, tick, tAlive, ctAlive, tEq, ctEq int) {
 		rd := read{Round: r.Num, FreezeEnd: r.FreezeEnd, Kind: kind, Tick: tick,
-			Sec: float64(tick-r.Open.Tick) / fact.TickRate, TAlive: tAlive, CTAlive: ctAlive, TEquip: tEq, CTEquip: ctEq, Defused: defused}
+			Sec: float64(tick-r.Open.Tick) / float64(fact.CS2.TickRate), TAlive: tAlive, CTAlive: ctAlive, TEquip: tEq, CTEquip: ctEq, Defused: defused}
 		st := &probability.RoundState{TAlive: tAlive, CTAlive: ctAlive, BombDefused: defused,
 			TimeRemaining: probability.RoundTimeSeconds - rd.Sec, TEquip: tEq, CTEquip: ctEq, Map: r.Map}
 		if plantTick >= 0 {
-			s := float64(tick-plantTick) / fact.TickRate
+			s := float64(tick-plantTick) / float64(fact.CS2.TickRate)
 			rd.SecPlant = &s
 			st.BombPlanted, st.TimeRemaining = true, probability.BombTimerSeconds-s
 		}
@@ -214,8 +214,8 @@ func main() {
 	}
 	defer f.Close()
 	c := &collector{committed: map[*match.Round]commit{}}
-	d := round.NewDeriver(c)
-	m := match.New(d)
+	d := round.NewDeriver(fact.CS2, c)
+	m := match.New(fact.CS2, d)
 	term, _ := ingest.Run(context.Background(), f, m)
 	res, err := m.Finish(term)
 	if err == nil {

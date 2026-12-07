@@ -1,15 +1,15 @@
 package fact
 
-// Game constants shared by the engine's packages. Where the oracle (csc/parser.go) declares one
-// in several places, this is the single definition.
-const (
-	TickRate = 64 // server ticks per second
-	MR       = 12 // half the regulation rounds (MR12)
+// Rules describes a match's regulation half length and server tick rate.
+type Rules struct {
+	MR       int
+	TickRate int
+}
 
-	// FirstPistolRound and SecondPistolRound are the match's pistol rounds (D13).
-	FirstPistolRound  = 1
-	SecondPistolRound = MR + 1
-)
+var CS2 = Rules{MR: 12, TickRate: 64}
+
+// IsPistolRound identifies the two regulation pistol rounds (D13).
+func (r Rules) IsPistolRound(round int) bool { return round == 1 || round == r.MR+1 }
 
 // The demoinfocs equipment types the engine tests.
 const (

@@ -91,8 +91,8 @@ func (s *Status) Run() (Want, error) {
 	if err != nil {
 		return Want{}, err
 	}
-	d := round.NewDeriver(discard{})
-	m := match.New(d)
+	d := round.NewDeriver(fact.CS2, discard{})
+	m := match.New(fact.CS2, d)
 	for i, e := range s.Facts {
 		f := e.Fact
 		if fr, ok := f.(fact.Frame); ok {

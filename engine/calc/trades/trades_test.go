@@ -40,7 +40,7 @@ func run(events ...round.Event) *row.Round {
 	for _, id := range []uint64{0, 1, 2, 11, 12, 13} {
 		ms[id] = match.Member{Steam64: id, IsBot: id == 0}
 	}
-	return calc.Run(&round.Round{OpenMembers: ms, Events: events, Commit: len(events)})
+	return calc.Run(&round.Round{Rules: fact.CS2, OpenMembers: ms, Events: events, Commit: len(events)})
 }
 
 // A trade: the avenger gets the trade kill, a fast one, a denial and a save; the victim is saved,
@@ -91,7 +91,7 @@ func TestDenialAtRoundEnd(t *testing.T) {
 	near := []mate{{12, 100}, {13, 200}}
 	end := func(tick int) *row.Round {
 		ms := map[uint64]match.Member{1: {Steam64: 1}, 11: {Steam64: 11}}
-		return calc.Run(&round.Round{OpenMembers: ms, Events: []round.Event{kill(1000, 1, 11, near, enemy)}, Commit: 1, EndTick: tick})
+		return calc.Run(&round.Round{Rules: fact.CS2, OpenMembers: ms, Events: []round.Event{kill(1000, 1, 11, near, enemy)}, Commit: 1, EndTick: tick})
 	}
 	if got := end(1321).Players[1].Trades.TradeDenials; got != 1 {
 		t.Errorf("denials %d, want 1: two entries, expired at the end, count once", got)
@@ -158,7 +158,7 @@ func TestLateJoiner(t *testing.T) {
 	trade.Avenged = []round.Death{{Steam: 1, Tick: 1000}}
 	join := round.Event{Event: match.Event{Fact: fact.TeamChange{}, Join: &match.Member{Steam64: 99}}}
 	e := kill(1010, 99, 11, nil, trade)
-	out := calc.Run(&round.Round{OpenMembers: map[uint64]match.Member{1: {Steam64: 1}, 11: {Steam64: 11}},
+	out := calc.Run(&round.Round{Rules: fact.CS2, OpenMembers: map[uint64]match.Member{1: {Steam64: 1}, 11: {Steam64: 11}},
 		Events: []round.Event{e, join, e}, Commit: 3})
 	if got := out.Players[99].Trades; got.TradeKills != 1 || got.SavedTeammate != 1 {
 		t.Errorf("joiner %+v, want only the trade after the join", got)

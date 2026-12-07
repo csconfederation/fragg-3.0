@@ -29,7 +29,7 @@ func TestCalc(t *testing.T) {
 	end := round.Event{Event: match.Event{Fact: fact.RoundEnd{Snapshot: fact.Snapshot{Tick: 1000, Players: []fact.Player{
 		{Steam64: 1, Side: fact.SideT, Alive: true}, {Steam64: 2, Side: fact.SideT, Alive: true}}}, Winner: fact.SideT},
 		Live: true, Win: true, Winner: "a", Roster: match.Roster{T: []int{0, 1}}}}
-	r := &round.Round{Num: 2, Map: "de_dust2", InitT: 2, InitCT: 2, TClan: "a", CTClan: "b", Open: open,
+	r := &round.Round{Rules: fact.CS2, Num: 2, Map: "de_dust2", InitT: 2, InitCT: 2, TClan: "a", CTClan: "b", Open: open,
 		Roster: match.Roster{T: []int{0, 1}, CT: []int{2, 3}},
 		OpenMembers: map[uint64]match.Member{1: {Steam64: 1, Side: fact.SideT}, 2: {Steam64: 2, Side: fact.SideT},
 			3: {Steam64: 3, Side: fact.SideCT}, 4: {Steam64: 4, Side: fact.SideCT}},
@@ -68,8 +68,8 @@ func TestExitFragTrade(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &state{
-				r: &round.Round{},
-				t: NewSwingTrackerWithConfig(ratingswing.DefaultConfig()),
+				r: &round.Round{Rules: fact.CS2},
+				t: NewSwingTrackerWithConfig(ratingswing.DefaultConfig(), fact.CS2.TickRate),
 				rows: map[uint64]*member{
 					1: {side: fact.SideT},
 					2: {side: fact.SideT, lastDeathSwing: -0.2},

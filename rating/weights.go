@@ -85,6 +85,6 @@ const (
 
 // Trade detection constants - used in handlers.go for trade calculations.
 const (
-	TradeWindowTicks    = 320    // Trade window in ticks (5 seconds at 64 tick)
+	TradeWindowSeconds  = 5
 	TradeProximityUnits = 1200.0 // Maximum distance for trade opportunity (units)
 )

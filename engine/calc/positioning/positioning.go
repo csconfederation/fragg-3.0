@@ -26,11 +26,11 @@ func Calc(r *round.Round, out *row.Round) {
 			sides[e.Join.Steam64] = e.Join.Side
 		}
 		f, ok := e.Fact.(fact.Frame)
-		if !ok || e.Dropped || e.Sample == nil || last+4*fact.TickRate >= f.Tick {
+		if !ok || e.Dropped || e.Sample == nil || last+4*r.Rules.TickRate >= f.Tick {
 			continue
 		}
 		last = f.Tick
-		if e.After.TAlive <= 2 || e.After.Phase == round.Decided || f.Tick <= 18*fact.TickRate+r.StartTick {
+		if e.After.TAlive <= 2 || e.After.Phase == round.Decided || f.Tick <= 18*r.Rules.TickRate+r.StartTick {
 			continue
 		}
 		sample(out, sides, e.Roster.Members(*e.Sample, fact.SideT))

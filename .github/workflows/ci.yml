@@ -28,6 +28,11 @@ jobs:
       - name: go vet
         run: go vet ./...
 
+      # The CS:GO module (csgo/, Core-planning#575) is its own module, so ./... skips it; this catches fact changes it misses.
+      - name: csgo module
+        working-directory: csgo
+        run: go vet ./... && go test -count=1 ./...
+
       # The demo tests skip here: FRAGG_CI_DEMOS isn't set.
       - name: go test
         run: go test -count=1 ./...

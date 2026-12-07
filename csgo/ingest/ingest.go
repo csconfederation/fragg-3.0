@@ -135,18 +135,18 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 		}
 		pendingKill.WeaponRaw = e.Data["weapon"].GetValString()
 		if pendingKill.Weapon == nil {
-			// v4 can lose the grenade entity while the death still names the weapon.
-			if kind := common.MapEquipment(pendingKill.WeaponRaw); kind != common.EqUnknown {
-				weapon := int(kind)
-				pendingKill.Weapon = &weapon
-			}
+			pendingKill.Weapon = rawWeapon(pendingKill.WeaponRaw)
 		}
 		flushKill()
 	})
 	p.RegisterEventHandler(func(e events.PlayerHurt) {
-		emit(fact.Hurt{Snapshot: snap(), Player: actor(e.Player), Attacker: actor(e.Attacker),
+		f := fact.Hurt{Snapshot: snap(), Player: actor(e.Player), Attacker: actor(e.Attacker),
 			Weapon: equipment(e.Weapon), WeaponRaw: e.WeaponString,
-			HealthDamageTaken: e.HealthDamageTaken})
+			HealthDamageTaken: e.HealthDamageTaken}
+		if f.Weapon == nil {
+			f.Weapon = rawWeapon(f.WeaponRaw)
+		}
+		emit(f)
 	})
 	p.RegisterEventHandler(func(e events.WeaponFire) {
 		f := fact.WeaponFire{Tick: tick(), Shooter: identity(e.Shooter)}
@@ -161,8 +161,11 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 		}
 	})
 	p.RegisterEventHandler(func(e events.PlayerFlashed) {
-		emit(fact.Flashed{Tick: tick(), Player: actor(e.Player), Attacker: actor(e.Attacker),
-			Duration: e.FlashDuration().Seconds()})
+		f := fact.Flashed{Tick: tick(), Player: actor(e.Player), Attacker: actor(e.Attacker)}
+		if e.Player != nil { // v4 can dispatch it for an unresolved user ID; FlashDuration reads the player
+			f.Duration = e.FlashDuration().Seconds()
+		}
+		emit(f)
 	})
 	p.RegisterEventHandler(func(e events.BombPlanted) {
 		emit(fact.BombPlanted{Snapshot: snap(), Player: actor(e.Player)})
@@ -201,7 +204,15 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 	})
 	p.RegisterEventHandler(func(e events.PlayerDisconnected) {
 		if e.Player != nil {
-			emit(fact.Disconnect{Snapshot: snap(), Steam64: e.Player.SteamID64})
+			// A CS:GO disconnect is dispatched before v4 clears IsConnected (CS2 clears it first), so drop the
+			// departing record from the snapshot as CS2 would, or the round still counts the player alive.
+			s := snap()
+			for i := range s.Players {
+				if s.Players[i].Steam64 == e.Player.SteamID64 && s.Players[i].UserID == e.Player.UserID {
+					s.Players[i].Connected, s.Players[i].Listed = false, false
+				}
+			}
+			emit(fact.Disconnect{Snapshot: s, Steam64: e.Player.SteamID64})
 		}
 	})
 	p.RegisterEventHandler(func(events.Footstep) {
@@ -348,4 +359,13 @@ func snapshot(p dem.Parser) fact.Snapshot {
 		}
 	}
 	return s
+}
+
+// rawWeapon is the type an event's weapon name gives, for events where v4 lost the grenade entity.
+func rawWeapon(name string) *int {
+	if kind := common.MapEquipment(name); kind != common.EqUnknown {
+		weapon := int(kind)
+		return &weapon
+	}
+	return nil
 }

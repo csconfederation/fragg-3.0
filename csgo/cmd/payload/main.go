@@ -66,13 +66,17 @@ func version() string {
 	if !ok {
 		return v
 	}
+	dirty := false
 	for _, s := range bi.Settings {
 		switch {
 		case s.Key == "vcs.revision":
 			v = "csgo-" + s.Value[:min(len(s.Value), 12)]
-		case s.Key == "vcs.modified" && s.Value == "true":
-			defer func() { v += "+dirty" }()
+		case s.Key == "vcs.modified":
+			dirty = s.Value == "true"
 		}
+	}
+	if dirty {
+		v += "+dirty"
 	}
 	return v
 }

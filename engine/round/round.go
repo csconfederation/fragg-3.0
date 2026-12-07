@@ -98,6 +98,7 @@ type kill struct {
 // Round is one committed round as the deriver saw it, with everything the collectors read. It
 // never refers to the lifecycle's mutable round.
 type Round struct {
+	Rules fact.Rules
 	// Key identifies the lifecycle's round for the caller; nothing reads through it.
 	Key                           *match.Round
 	Num, StartTick, InitT, InitCT int
@@ -217,6 +218,7 @@ type Handover interface{ Round(r *Round) error }
 // order, returns the errors the old collectors returned, at the same fact, and buffers the live
 // events of the open round. At the next open, or Close, it hands a committed round to the Handover.
 type Deriver struct {
+	rules     fact.Rules
 	out       Handover
 	s         State
 	cur       *Round
@@ -231,8 +233,8 @@ type Deriver struct {
 }
 
 // NewDeriver returns the state before any round.
-func NewDeriver(out Handover) *Deriver {
-	return &Deriver{out: out, s: State{Phase: PrePlant}, members: map[uint64]match.Member{}, deaths: map[uint64]int{},
+func NewDeriver(rules fact.Rules, out Handover) *Deriver {
+	return &Deriver{rules: rules, out: out, s: State{Phase: PrePlant}, members: map[uint64]match.Member{}, deaths: map[uint64]int{},
 		cscDeaths: map[uint64]int{}, kills: map[uint64][]*kill{}, blind: map[uint64]Blind{}}
 }
 
@@ -250,7 +252,7 @@ func (d *Deriver) Open(r *match.Round, s fact.Snapshot, roster match.Roster) err
 	d.kills = map[uint64][]*kill{}
 	d.blind = map[uint64]Blind{}
 	d.opened, d.winner = true, 0
-	d.cur = &Round{Key: r, Num: r.Num, StartTick: r.StartTick, InitT: r.InitT, InitCT: r.InitCT,
+	d.cur = &Round{Rules: d.rules, Key: r, Num: r.Num, StartTick: r.StartTick, InitT: r.InitT, InitCT: r.InitCT,
 		FreezeEnd: r.FreezeEnd, TClan: r.TClan, CTClan: r.CTClan, Map: d.mapName, Open: s, Roster: roster,
 		OpenMembers: maps.Clone(r.Members)}
 	return nil
@@ -507,15 +509,15 @@ func (d *Deriver) apply(e match.Event, c *Context) error {
 	return nil
 }
 
-func isRoundFinalInHalf(round int) bool {
-	return round%fact.MR == 0 || (round > fact.MR*2 && round%3 == 0)
+func isRoundFinalInHalf(round, mr int) bool {
+	return round == mr || round == mr*2 || (round > mr*2 && (round-mr*2)%3 == 0)
 }
 
 // bombIgnored is the filter on bomb kills and damage in a half's final round, where a bomb can
 // explode after the round was won by elimination. D10: the bomb still counts when it ends the
 // round, or when the round is undecided (v5 delivered the bomb's kills before the explosion).
 func (d *Deriver) bombIgnored(weapon int) bool {
-	return weapon == fact.EqBomb && isRoundFinalInHalf(d.s.Num) && d.s.Phase == Decided && !d.s.BombDecided
+	return weapon == fact.EqBomb && isRoundFinalInHalf(d.s.Num, d.rules.MR) && d.s.Phase == Decided && !d.s.BombDecided
 }
 
 func (d *Deriver) kill(f fact.Kill, roster match.Roster, c *Context) error {
@@ -524,7 +526,11 @@ func (d *Deriver) kill(f fact.Kill, roster match.Roster, c *Context) error {
 		return nil
 	}
 	c.Expected = true
-	c.BombIgnored = d.bombIgnored(*f.Weapon)
+	var weapon int
+	if f.Weapon != nil {
+		weapon = *f.Weapon
+	}
+	c.BombIgnored = d.bombIgnored(weapon)
 	c.Victim = f.Victim != nil && d.isMember(f.Victim.Steam64) && !c.BombIgnored
 	c.Killer = f.Killer != nil && d.isMember(f.Killer.Steam64) && !c.BombIgnored
 	if c.Victim {
@@ -539,7 +545,7 @@ func (d *Deriver) kill(f fact.Kill, roster match.Roster, c *Context) error {
 		// Clutches (corpus finding 6): a bomb death at the explosion can't start one, and the
 		// clutcher is the side's member with no death this round, not the entity's IsAlive(),
 		// which lags the kill.
-		if d.s.Phase != Decided && *f.Weapon != fact.EqBomb {
+		if d.s.Phase != Decided && weapon != fact.EqBomb {
 			if d.s.TAlive == 1 && d.s.TClutch.Size == 0 {
 				d.s.TClutch = Clutch{d.s.CTAlive, d.survivor(roster.Members(f.Snapshot, fact.SideT))}
 			}
@@ -586,14 +592,15 @@ func (d *Deriver) flashed(f fact.Flashed, c *Context) {
 	if f.Player == nil || f.Attacker == nil {
 		return
 	}
-	blind := f.Duration * fact.TickRate
+	tickRate := float64(d.rules.TickRate)
+	blind := f.Duration * tickRate
 	v, a := f.Player, f.Attacker
 	// Both must be round members (rows in every collector): a mid-round reconnect can be relisted
 	// without joining the round (S19 Combine mid7214), and the oracle dereferences nil for it.
 	if !d.isMember(v.Steam64) || !d.isMember(a.Steam64) {
 		return
 	}
-	if a.Side == v.Side || blind <= fact.TickRate || !v.Alive || v.FlashDuration >= blind/fact.TickRate+1 {
+	if a.Side == v.Side || blind <= tickRate || !v.Alive || v.FlashDuration >= blind/tickRate+1 {
 		return
 	}
 	c.Flash = true
@@ -609,7 +616,7 @@ func (d *Deriver) flashed(f fact.Flashed, c *Context) {
 // teammates within the window, then the kill itself becomes tradeable.
 func (d *Deriver) trade(f fact.Kill, c *Context) {
 	for _, k := range d.kills[Actor(f.Victim)] {
-		if !k.traded && k.team == *f.Killer.TeamStateID && f.Tick-k.Tick <= rating.TradeWindowTicks {
+		if !k.traded && k.team == *f.Killer.TeamStateID && f.Tick-k.Tick <= rating.TradeWindowSeconds*d.rules.TickRate {
 			k.traded = true
 			c.Avenged = append(c.Avenged, k.Death)
 		}

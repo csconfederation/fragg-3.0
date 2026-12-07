@@ -49,7 +49,7 @@ type Buy uint8
 
 const (
 	BuyUnknown Buy = iota // a round that committed without a freeze-end open, so before the buy
-	BuyPistol             // rounds 1 and 13 (D13), by number
+	BuyPistol             // the first round of each half (D13: 1 and 13 in CS2), by number
 	BuyEco                // average equipment per player under $1,500 at freeze end
 	BuyForce              // $1,500-3,499
 	BuyFull               // $3,500 and up

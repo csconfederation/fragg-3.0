@@ -1,7 +1,6 @@
 package swing
 
 import (
-	"github.com/csconfederation/fragg-3.0/engine/fact"
 	"github.com/csconfederation/fragg-3.0/rating/swing"
 	"maps"
 	"slices"
@@ -129,10 +128,6 @@ func (dt *DamageTracker) GetKillerDamage(killerID, victimID uint64) int {
 // Only returns flashes still active at currentTick (within flash duration),
 // deduped per attacker (keeps the longest-duration entry).
 func (dt *DamageTracker) GetFlashAssists(victimID uint64, currentTick int, tickRate float64) []swing.FlashAssist {
-	if tickRate <= 0 {
-		tickRate = fact.TickRate
-	}
-
 	bestByAttacker := make(map[uint64]FlashInfo)
 	if flashes, ok := dt.flashedPlayers[victimID]; ok {
 		for _, flash := range flashes {

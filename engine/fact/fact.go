@@ -71,15 +71,12 @@ type RoundStart struct{ Tick, RoundsPlayed int }
 
 // Frame is the end of every frame. Sample reads the full snapshot at this frame and is valid only
 // during the Fact call: most frames are never sampled (the oracle's early round open reads frames
-// within RoundStartWindow ticks of a RoundStart, its lurk sampler one frame every 4 s), and
+// within one second of a RoundStart, its lurk sampler one frame every 4 s), and
 // reading every frame would cost about 18% of the parse.
 type Frame struct {
 	Tick, Frame int
 	Sample      func() Snapshot
 }
-
-// RoundStartWindow is the oracle's early-open window: 1 s at its fixed tick rate.
-const RoundStartWindow = TickRate
 
 // FreezeEnd is the end of freeze time.
 type FreezeEnd struct{ Snapshot }

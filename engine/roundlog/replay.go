@@ -20,7 +20,7 @@ type Replayed struct {
 // Replay feeds the fixture's input to a fresh Deriver, the way payload.Run does for a whole match.
 func Replay(f *File) (*Replayed, error) {
 	h := &handover{}
-	d := round.NewDeriver(h)
+	d := round.NewDeriver(fact.CS2, h)
 	mr := f.Round.Lifecycle()
 	if err := d.Event(match.Event{Fact: fact.ServerInfo{Map: f.Map}}); err != nil {
 		return nil, err

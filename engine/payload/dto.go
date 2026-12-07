@@ -57,10 +57,10 @@ const schemaVersion = 3
 
 // build is the payload for res: teams and score, and with a folded match (m, rounds) its rows, with
 // the constants applied (constants.go).
-func build(res *match.Result, m *fold.Match, rounds []*row.Round) *Payload {
+func build(rules fact.Rules, res *match.Result, m *fold.Match, rounds []*row.Round) *Payload {
 	p := &Payload{SchemaVersion: schemaVersion, EngineVersion: engineVersion, FullStatsOK: res.Outcome == match.Ended,
 		Outcome: res.Outcome.String(), Reason: res.Reason, Detail: res.Detail,
-		MapName: res.Map, TickRate: fact.TickRate, TotalRounds: res.TotalRounds}
+		MapName: res.Map, TickRate: rules.TickRate, TotalRounds: res.TotalRounds}
 	if res.HeaderMatchID != 0 {
 		id := strconv.Itoa(res.HeaderMatchID)
 		p.HeaderMatchID = &id

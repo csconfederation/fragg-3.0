@@ -39,7 +39,7 @@ type state struct {
 
 // Calc writes each player's row.Swing.
 func Calc(r *round.Round, out *row.Round) {
-	s := &state{r: r, t: NewSwingTrackerWithConfig(ratingswing.DefaultConfig()), rows: map[uint64]*member{}}
+	s := &state{r: r, t: NewSwingTrackerWithConfig(ratingswing.DefaultConfig(), r.Rules.TickRate), rows: map[uint64]*member{}}
 	s.open()
 	wins := r.WinList()
 	next := 0
@@ -61,7 +61,7 @@ func Calc(r *round.Round, out *row.Round) {
 }
 
 func (s *state) seconds(tick int) float64 {
-	return float64(tick-s.r.Open.Tick) / float64(fact.TickRate)
+	return float64(tick-s.r.Open.Tick) / float64(s.r.Rules.TickRate)
 }
 
 // open is the oracle's BeginRound: the rows of the round's humans, alive counts and economy.

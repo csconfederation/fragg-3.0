@@ -34,7 +34,7 @@ func TestSideIsTOrCT(t *testing.T) {
 	r := round(4, row.BuyFull, row.BuyFull, true)
 	r.Players[1].Side = 1
 	var inv *match.InvariantError
-	if _, err := Fold([]*row.Round{r}); !errors.As(err, &inv) || inv.Tick != 900 {
+	if _, err := Fold([]*row.Round{r}, fact.CS2); !errors.As(err, &inv) || inv.Tick != 900 {
 		t.Fatalf("err %v; want an invariant error at the round's end", err)
 	}
 }
@@ -46,7 +46,7 @@ func TestAtdIsPerDeath(t *testing.T) {
 		2: {ID: row.ID{Rounds: 4}},                                                                                 // never died
 		3: {ID: row.ID{Rounds: 4}, Combat: row.Combat{Deaths: 2}, Survival: row.Survival{TicksAlive: 64*30 + 96}},  // 1.5 s over: D47 keeps it
 	}
-	derive(rows)
+	derive(rows, fact.CS2)
 	if rows[1].Atd != 30 || rows[2].Atd != 0 || rows[3].Atd != 15.75 {
 		t.Errorf("atd %v, %v, %v; want 30, 0, 15.75", rows[1].Atd, rows[2].Atd, rows[3].Atd)
 	}
@@ -63,7 +63,7 @@ func TestBuyScopes(t *testing.T) {
 		round(2, row.BuyFull, row.BuyEco, true),
 		round(3, row.BuyForce, row.BuyFull, false),
 		round(4, row.BuyUnknown, row.BuyFull, true),
-	})
+	}, fact.CS2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestBuyScopes(t *testing.T) {
 		round(2, row.BuyFull, row.BuyFull, true),
 		round(3, row.BuyFull, row.BuyFull, false),
 		round(4, row.BuyFull, row.BuyFull, true),
-	})
+	}, fact.CS2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestBuyScopes(t *testing.T) {
 func TestSidesAndIdentity(t *testing.T) {
 	r1, r2 := round(1, row.BuyPistol, row.BuyPistol, true), round(2, row.BuyFull, row.BuyFull, false)
 	r2.Players[1].Name, r2.Players[1].TeamClanName, r2.Players[1].Side = "renamed", "C", 3
-	m, err := Fold([]*row.Round{r1, r2})
+	m, err := Fold([]*row.Round{r1, r2}, fact.CS2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,12 +139,12 @@ func TestHLTVSurvivals(t *testing.T) {
 // D44: a round the player disconnected alive in is not a survived round.
 func TestHLTVDisconnect(t *testing.T) {
 	r1, r2 := round(1, row.BuyFull, row.BuyFull, true), round(2, row.BuyFull, row.BuyFull, true)
-	m, err := Fold([]*row.Round{r1, r2})
+	m, err := Fold([]*row.Round{r1, r2}, fact.CS2)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r2.Players[1].LeftAlive = 1
-	left, err := Fold([]*row.Round{r1, r2})
+	left, err := Fold([]*row.Round{r1, r2}, fact.CS2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestHLTVDisconnect(t *testing.T) {
 	}
 	// The disconnect is not a death either: it leaves the average time to death alone.
 	r1.Players[1].Deaths, r1.Players[1].EcoDeathTime = 1, 30
-	died, _ := Fold([]*row.Round{r1, r2})
+	died, _ := Fold([]*row.Round{r1, r2}, fact.CS2)
 	if got := died.Whole[1].AvgTimeToDeath; got != 30 {
 		t.Errorf("avg time to death %v with one death and one disconnect, want 30", got)
 	}

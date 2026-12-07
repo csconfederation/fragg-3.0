@@ -22,9 +22,9 @@ type sim struct {
 func newSim() *sim { return &sim{score: map[string]int{"Alpha": 0, "Bravo": 0}} }
 
 func (s *sim) sides(num int) (t, ct string) {
-	swap := num > fact.MR && num <= fact.MR*2
-	if num > fact.MR*2 {
-		swap = (num-fact.MR*2-1)/3%2 == 0
+	swap := num > fact.CS2.MR && num <= fact.CS2.MR*2
+	if num > fact.CS2.MR*2 {
+		swap = (num-fact.CS2.MR*2-1)/3%2 == 0
 	}
 	if swap {
 		return "Bravo", "Alpha"
@@ -37,7 +37,7 @@ func (s *sim) snapshot(num int) fact.Snapshot {
 	money := s.money
 	if money == 0 {
 		money = 4000
-		if num == 1 || num == fact.MR+1 {
+		if num == 1 || num == fact.CS2.MR+1 {
 			money = 800
 		}
 	}
@@ -110,7 +110,7 @@ func (s *sim) gameEnded() {
 
 func (s *sim) run(t *testing.T, term fact.Terminal) (*Result, error) {
 	t.Helper()
-	m := New()
+	m := New(fact.CS2)
 	for _, f := range s.facts {
 		if err := m.Fact(f); err != nil {
 			return m.Finish(term)
@@ -424,7 +424,7 @@ func TestWinnerMustBeARoundTeam(t *testing.T) {
 	s.add(fact.RoundEnd{Tick: s.tick, RoundsPlayed: s.played, Winner: fact.SideT,
 		WinnerTeam: fact.Team{Side: fact.SideT, Clan: "Alpha"}, LoserTeam: fact.Team{Side: fact.SideCT, Clan: "Bravo"}},
 		fact.RoundEndOfficial{Tick: s.tick + 1, RoundsPlayed: s.played})
-	m := New()
+	m := New(fact.CS2)
 	var err error
 	for _, f := range s.facts[:len(s.facts)-2] {
 		if err = m.Fact(f); err != nil {
@@ -456,7 +456,7 @@ func TestInvariantWinsOverTruncation(t *testing.T) {
 }
 
 func TestReconnectReplacesListedRecord(t *testing.T) {
-	m := New()
+	m := New(fact.CS2)
 	m.reconnected[1] = true
 	s := fact.Snapshot{Players: []fact.Player{
 		{Steam64: 1, Side: fact.SideT, Listed: true, Money: 800},
@@ -477,7 +477,7 @@ func TestReconnectReplacesListedRecord(t *testing.T) {
 func TestPlayerInfoMarksLateConnect(t *testing.T) {
 	s := newSim()
 	s.open()
-	m := New()
+	m := New(fact.CS2)
 	for _, f := range append(s.facts, fact.PlayerInfo{Found: true, Resolved: 3}) {
 		if err := m.Fact(f); err != nil {
 			t.Fatal(err)
@@ -580,7 +580,7 @@ func TestEarlyOpen(t *testing.T) {
 	snap := s.snapshot(1)
 	s.add(fact.RoundStart{Tick: 100}, frame(fact.Snapshot{Tick: 101}), frame(snap))
 	s.end("Alpha", true)
-	m := New()
+	m := New(fact.CS2)
 	for _, f := range s.facts {
 		if err := m.Fact(f); err != nil {
 			t.Fatal(err)
@@ -597,7 +597,7 @@ func TestEarlyOpen(t *testing.T) {
 	s.tick = 400
 	s.add(fact.FreezeEnd{Snapshot: s.snapshot(1)})
 	s.end("Alpha", true)
-	m = New()
+	m = New(fact.CS2)
 	for _, f := range s.facts {
 		if err := m.Fact(f); err != nil {
 			t.Fatal(err)
@@ -608,9 +608,9 @@ func TestEarlyOpen(t *testing.T) {
 	}
 
 	// A frame after the window doesn't open.
-	m = New()
+	m = New(fact.CS2)
 	late := s.snapshot(1)
-	late.Tick = 100 + fact.RoundStartWindow
+	late.Tick = 100 + fact.CS2.TickRate
 	for _, f := range []fact.Fact{fact.RoundStart{Tick: 100}, frame(late)} {
 		_ = m.Fact(f)
 	}
@@ -632,7 +632,7 @@ func TestMidRoundJoin(t *testing.T) {
 			NewTeam: fact.Team{Side: fact.SideCT, ID: 3, Clan: "Bravo"}},
 	)
 	s.end("Alpha", true)
-	m := New()
+	m := New(fact.CS2)
 	for _, f := range s.facts {
 		if err := m.Fact(f); err != nil {
 			t.Fatal(err)
@@ -716,7 +716,7 @@ func TestDecidingRoundClosesAtWinPanel(t *testing.T) {
 				s.add(fact.Hurt{Snapshot: fact.Snapshot{Tick: s.tick + 50}, Weapon: &world}) // after the panel
 			}
 			rec := &recorder{}
-			m := New(rec)
+			m := New(fact.CS2, rec)
 			for _, f := range s.facts {
 				if err := m.Fact(f); err != nil {
 					t.Fatal(err)
@@ -748,7 +748,7 @@ func TestDecidingRoundAfterWinPanel(t *testing.T) {
 	world := 407
 	s.add(fact.Hurt{Snapshot: fact.Snapshot{Tick: s.tick + 50}, Weapon: &world})
 	rec := &recorder{}
-	m := New(rec)
+	m := New(fact.CS2, rec)
 	for _, f := range s.facts {
 		if err := m.Fact(f); err != nil {
 			t.Fatal(err)
@@ -762,7 +762,7 @@ func TestDecidingRoundAfterWinPanel(t *testing.T) {
 // A bracketed clan without a "] " tag separator, or with nothing after it, is the team's name; the
 // indexing past the split would fail, or name the team "".
 func TestBracketedClanWithoutTag(t *testing.T) {
-	m := New()
+	m := New(fact.CS2)
 	for clan, want := range map[string]string{"[Example]": "[Example]", "[tag] ": "[tag] ", "[CSC] Hydras": "Hydras"} {
 		if got, err := m.teamName(0, clan, fact.SideT); err != nil || got != want {
 			t.Errorf("%q: %q, %v; want %q", clan, got, err, want)
@@ -805,7 +805,7 @@ func TestExplosionFactsKeepTheirOrder(t *testing.T) {
 		fact.Kill{Snapshot: fact.Snapshot{Tick: end3.Tick + 30, RoundsPlayed: 3}, Weapon: &bomb}, official)
 
 	rec := &recorder{}
-	m := New(rec)
+	m := New(fact.CS2, rec)
 	for _, f := range s.facts {
 		if err := m.Fact(f); err != nil {
 			t.Fatal(err)
@@ -823,7 +823,7 @@ func TestFootstepMarksRoundWithoutFreezeEnd(t *testing.T) {
 	s := newSim()
 	s.tick = 102
 	s.add(fact.RoundStart{Tick: 100}, frame(s.snapshot(1)))
-	m := New()
+	m := New(fact.CS2)
 	for _, f := range s.facts {
 		if err := m.Fact(f); err != nil {
 			t.Fatal(err)

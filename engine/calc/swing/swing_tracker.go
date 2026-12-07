@@ -21,7 +21,7 @@ type SwingTracker struct {
 }
 
 // NewSwingTrackerWithConfig creates a swing tracker with the given config.
-func NewSwingTrackerWithConfig(cfg swing.Config) *SwingTracker {
+func NewSwingTrackerWithConfig(cfg swing.Config, tickRate int) *SwingTracker {
 	engine := probability.NewDefaultEngine()
 	return &SwingTracker{
 		engine:           engine,
@@ -29,7 +29,7 @@ func NewSwingTrackerWithConfig(cfg swing.Config) *SwingTracker {
 		damageTracker:    NewDamageTracker(),
 		advantageTracker: NewAdvantageTracker(),
 		cfg:              cfg,
-		tickRate:         float64(fact.TickRate),
+		tickRate:         float64(tickRate),
 	}
 }
 

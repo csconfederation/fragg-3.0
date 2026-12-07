@@ -173,6 +173,7 @@ const (
 
 // Match is a fact.Sink. Feed it every fact, then call Finish once.
 type Match struct {
+	rules               fact.Rules
 	stats               Stats
 	state               state
 	moving              bool // a Footstep while live marked the round in play, until it closes
@@ -205,8 +206,9 @@ func (m *Match) inRound() bool {
 func (m *Match) earlyOpened() bool { return m.potential.Num != 0 && !m.potential.FreezeEnd }
 
 // New returns a lifecycle before any fact, with an optional stats collector.
-func New(stats ...Stats) *Match {
+func New(rules fact.Rules, stats ...Stats) *Match {
 	m := &Match{
+		rules:               rules,
 		potential:           &Round{Members: map[uint64]Member{}},
 		connectedAfterStart: map[uint64]bool{},
 		reconnected:         map[uint64]bool{},
@@ -217,9 +219,6 @@ func New(stats ...Stats) *Match {
 	return m
 }
 
-// lurkTicks is the lurk sampler's cadence: 4 s at the demo's tick rate.
-const lurkTicks = 4 * fact.TickRate
-
 // collect passes a stat fact to the stats, after the lifecycle's own update. Only a lurk-cadence
 // frame is passed, with its sample.
 func (m *Match) collect(f fact.Fact) error {
@@ -229,7 +228,7 @@ func (m *Match) collect(f fact.Fact) error {
 	e := Event{Fact: f, Live: m.live()}
 	switch f := f.(type) {
 	case fact.Frame:
-		if !e.Live || !m.inRound() || m.lurkClock+lurkTicks >= f.Tick {
+		if !e.Live || !m.inRound() || m.lurkClock+4*m.rules.TickRate >= f.Tick {
 			return nil
 		}
 		m.lurkClock = f.Tick
@@ -295,7 +294,7 @@ func (m *Match) Fact(f fact.Fact) error {
 	case fact.RoundStart:
 		m.roundStartedAt = f.Tick
 	case fact.Frame:
-		if m.roundStartedAt > 0 && m.roundStartedAt+fact.RoundStartWindow > f.Tick && !m.earlyOpened() {
+		if m.roundStartedAt > 0 && m.roundStartedAt+m.rules.TickRate > f.Tick && !m.earlyOpened() {
 			if err := m.open(f.Sample(), false); err != nil {
 				return err
 			}
@@ -559,7 +558,7 @@ func (m *Match) roundEnd(f fact.RoundEnd) error {
 	if !okW || !okL {
 		return m.fail(f.Tick, "round %d: team %q or %q not in the match", f.RoundsPlayed, winner, loser)
 	}
-	if decided := matchIsDecided(fact.MR+1, w, l); decided || m.gameEnded {
+	if decided := matchIsDecided(m.rules.MR, w, l); decided || m.gameEnded {
 		if decided {
 			m.winnerClan = winner
 		}
@@ -656,11 +655,11 @@ func (m *Match) teamName(tick int, clan string, side fact.Side) (string, error) 
 		}
 		return name, nil
 	}
-	round := m.potential.Num
+	round, mr := m.potential.Num, m.rules.MR
 	swap := false
-	if round >= fact.MR+1 && round <= fact.MR*2+3 {
+	if round >= mr+1 && round <= mr*2+3 {
 		swap = true
-	} else if round >= fact.MR*2+4 && (round-(fact.MR*2+4))/6%2 != 0 {
+	} else if round >= mr*2+4 && (round-(mr*2+4))/6%2 != 0 {
 		swap = true
 	}
 	switch {
@@ -673,18 +672,14 @@ func (m *Match) teamName(tick int, clan string, side fact.Side) (string, error) 
 	}
 }
 
-// matchIsDecided is the clinch rule for MR12 (13 to win, OT blocks of 6); a level score is
-// left to the tie fallback. See fragg-3.0#23.
-func matchIsDecided(roundsToWin, winner, loser int) bool {
-	if roundsToWin != fact.MR+1 {
-		return false
-	}
-	if winner == fact.MR+1 && loser < fact.MR {
+// matchIsDecided is the clinch rule with OT blocks of 6; a level score is left to the tie fallback.
+func matchIsDecided(mr, winner, loser int) bool {
+	if winner == mr+1 && loser < mr {
 		return true
 	}
-	if winner > fact.MR {
-		overtime := (winner+loser-fact.MR*2-1)/6 + 1
-		return (winner-fact.MR-1)/3 == overtime
+	if winner > mr {
+		overtime := (winner+loser-mr*2-1)/6 + 1
+		return (winner-mr-1)/3 == overtime
 	}
 	return false
 }

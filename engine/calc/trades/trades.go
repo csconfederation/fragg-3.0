@@ -35,14 +35,14 @@ func Calc(r *round.Round, out *row.Round) {
 			rows[e.Join.Steam64] = &row.Trades{}
 		}
 	}
-	clock := func(tick int) float64 { return float64(tick-r.StartTick) / float64(fact.TickRate) }
+	clock := func(tick int) float64 { return float64(tick-r.StartTick) / float64(r.Rules.TickRate) }
 	pending := map[uint64][]int{} // each killer's pending trades: the tick of the death, once per nearby teammate
 
 	expire := func(tick int) { // a pass drops what's past the window; a killer is denied once per pass
 		for id, ticks := range pending {
 			kept, expired := ticks[:0], false
 			for _, t := range ticks {
-				if tick-t > rating.TradeWindowTicks {
+				if tick-t > rating.TradeWindowSeconds*r.Rules.TickRate {
 					expired = true
 				} else {
 					kept = append(kept, t)

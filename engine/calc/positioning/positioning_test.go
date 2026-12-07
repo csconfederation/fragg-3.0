@@ -26,7 +26,7 @@ func frame(tick int, ps []fact.Player, after round.State) round.Event {
 }
 
 func run(events ...round.Event) *row.Round {
-	r := &round.Round{StartTick: 100, OpenMembers: map[uint64]match.Member{}, Events: events, Commit: len(events)}
+	r := &round.Round{Rules: fact.CS2, StartTick: 100, OpenMembers: map[uint64]match.Member{}, Events: events, Commit: len(events)}
 	out := &row.Round{Players: map[uint64]*row.Player{}}
 	for id := uint64(1); id <= 4; id++ {
 		r.OpenMembers[id] = match.Member{Steam64: id, Side: fact.SideT}
@@ -64,7 +64,7 @@ func TestLurker(t *testing.T) {
 	// The lone T joins after two frames: no row before, so no blip before.
 	join := round.Event{Event: match.Event{Fact: fact.TeamChange{}, Live: true, Join: &match.Member{Steam64: 1, Side: fact.SideT}}}
 	late := []round.Event{frame(1300, all, ok), frame(1600, all, ok), join, frame(1900, all, ok), frame(2200, all, ok), frame(2500, all, ok)}
-	r := &round.Round{StartTick: 100, OpenMembers: map[uint64]match.Member{}, Events: late, Commit: len(late)}
+	r := &round.Round{Rules: fact.CS2, StartTick: 100, OpenMembers: map[uint64]match.Member{}, Events: late, Commit: len(late)}
 	lateOut := &row.Round{Players: map[uint64]*row.Player{}}
 	for id := uint64(1); id <= 4; id++ {
 		lateOut.Players[id] = &row.Player{}

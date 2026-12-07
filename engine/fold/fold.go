@@ -44,7 +44,7 @@ func newScope() *scope {
 }
 
 // Fold folds rounds, the committed rounds' rows in order. A round row's constants aren't applied yet.
-func Fold(rounds []*row.Round) (*Match, error) {
+func Fold(rounds []*row.Round, rules fact.Rules) (*Match, error) {
 	m := &Match{Whole: map[uint64]*row.Player{}, T: map[uint64]*row.Player{}, CT: map[uint64]*row.Player{},
 		Teams: map[string]*row.Team{}}
 	tallies := map[*row.Player]*tally{}
@@ -63,10 +63,10 @@ func Fold(rounds []*row.Round) (*Match, error) {
 
 	// F2: rates, for every set.
 	for _, set := range []map[uint64]*row.Player{m.Whole, m.T, m.CT} {
-		derive(set)
+		derive(set, rules)
 	}
 	for _, s := range buys {
-		derive(s.rows)
+		derive(s.rows, rules)
 	}
 
 	// F3: ratings. Pass 1 is each set's averages, pass 2 the ratings against them.
@@ -195,13 +195,13 @@ func count(dst, p *row.Player, tallies map[*row.Player]*tally) {
 }
 
 // derive computes a row set's per-round rates.
-func derive(rows map[uint64]*row.Player) {
+func derive(rows map[uint64]*row.Player, rules fact.Rules) {
 	for _, id := range slices.Sorted(maps.Keys(rows)) {
 		p := rows[id]
 		// Average time to death (D20, D47): over the rounds the player died in, in seconds with its
 		// fraction; survivors' rounds have no time to death (ticksAlive is set at death).
 		if p.Deaths > 0 {
-			p.Atd = float64(p.TicksAlive) / float64(p.Deaths) / fact.TickRate
+			p.Atd = float64(p.TicksAlive) / float64(p.Deaths) / float64(rules.TickRate)
 		} else {
 			p.Atd = 0
 		}

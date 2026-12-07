@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 
 	"github.com/csconfederation/fragg-3.0/engine/fact"
@@ -71,6 +72,16 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 
 	// TickRate can use the header before ServerInfo arrives. Require the server's tick rate.
 	var serverInfo bool
+	// CS:GO's halftime swap updates the team entities' scores up to a second before their clan names, so a score read
+	// at the update can carry the other team's name. Report the updated teams at the next round boundary instead,
+	// when both have settled; the values are absolute, so only their timing moves.
+	var scored []*common.TeamState
+	flushScores := func() {
+		for _, ts := range scored {
+			emit(fact.ScoreUpdated{Tick: tick(), Team: team(ts), Opponent: team(ts.Opponent)})
+		}
+		scored = scored[:0]
+	}
 	p.RegisterNetMessageHandler(func(m *msg.CSVCMsg_ServerInfo) {
 		serverInfo = m.GetTickInterval() != 0
 		emit(fact.ServerInfo{Map: m.GetMapName()})
@@ -82,9 +93,11 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 		emit(fact.Frame{Tick: tick(), Frame: p.CurrentFrame(), Sample: snap})
 	})
 	p.RegisterEventHandler(func(events.RoundFreezetimeEnd) {
+		flushScores()
 		emit(fact.FreezeEnd{Snapshot: snap()})
 	})
 	p.RegisterEventHandler(func(e events.RoundEnd) {
+		flushScores()
 		s := snap()
 		// Source 1 dispatches round_end before updating the round counter and scores.
 		if e.Winner == common.TeamTerrorists || e.Winner == common.TeamCounterTerrorists {
@@ -99,14 +112,12 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 		})
 	})
 	p.RegisterEventHandler(func(e events.ScoreUpdated) {
-		if e.TeamState == nil {
-			return
+		if e.TeamState != nil && !slices.Contains(scored, e.TeamState) {
+			scored = append(scored, e.TeamState)
 		}
-		t := team(e.TeamState)
-		t.Score = e.NewScore
-		emit(fact.ScoreUpdated{Tick: tick(), Team: t, Opponent: team(e.TeamState.Opponent)})
 	})
 	p.RegisterEventHandler(func(events.RoundEndOfficial) {
+		flushScores()
 		emit(fact.RoundEndOfficial{Snapshot: snap()})
 	})
 	p.RegisterEventHandler(func(e events.Kill) {
@@ -222,11 +233,13 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 		emit(fact.GamePhase{Tick: tick(), Phase: int(e.NewGamePhase)})
 	})
 	p.RegisterEventHandler(func(events.AnnouncementWinPanelMatch) {
+		flushScores()
 		emit(fact.WinPanelMatch{Tick: tick()})
 	})
 
 	err = p.ParseToEnd()
 	flushKill()
+	flushScores()
 	term := terminal(err)
 	term.End = snap()
 	if sinkErr != nil {

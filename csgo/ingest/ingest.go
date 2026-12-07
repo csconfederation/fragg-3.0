@@ -61,6 +61,7 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 	gs := p.GameState()
 	tick := gs.IngameTick
 	snap := func() fact.Snapshot { return snapshot(p) }
+	shots := newAim(p)
 
 	emit(fact.Header{ServerName: header.ServerName})
 	if sinkErr != nil {
@@ -89,7 +90,9 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 	p.RegisterEventHandler(func(events.RoundStart) {
 		emit(fact.RoundStart{Tick: tick(), RoundsPlayed: gs.TotalRoundsPlayed()})
 	})
+	p.RegisterEventHandler(func(events.DataTablesParsed) { shots.track() })
 	p.RegisterEventHandler(func(events.FrameDone) {
+		shots.frameDone()
 		emit(fact.Frame{Tick: tick(), Frame: p.CurrentFrame(), Sample: snap})
 	})
 	p.RegisterEventHandler(func(events.RoundFreezetimeEnd) {
@@ -153,18 +156,19 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 	p.RegisterEventHandler(func(e events.PlayerHurt) {
 		f := fact.Hurt{Snapshot: snap(), Player: actor(e.Player), Attacker: actor(e.Attacker),
 			Weapon: equipment(e.Weapon), WeaponRaw: e.WeaponString,
-			HealthDamageTaken: e.HealthDamageTaken}
+			HealthDamageTaken: e.HealthDamageTaken, HitGroup: int(e.HitGroup)}
 		if f.Weapon == nil {
 			f.Weapon = rawWeapon(f.WeaponRaw)
 		}
 		emit(f)
 	})
 	p.RegisterEventHandler(func(e events.WeaponFire) {
-		f := fact.WeaponFire{Tick: tick(), Shooter: identity(e.Shooter)}
+		f := fact.WeaponFire{Tick: tick(), Shooter: identity(e.Shooter), Aim: &fact.Aim{}}
 		if e.Weapon != nil {
 			f.Weapon = int(e.Weapon.Type)
 		}
 		emit(f)
+		shots.shots = append(shots.shots, pendingShot{f.Aim, e.Shooter})
 	})
 	p.RegisterEventHandler(func(e events.OtherDeath) {
 		if isChicken(e.OtherType) {

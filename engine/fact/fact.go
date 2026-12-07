@@ -128,6 +128,7 @@ type Hurt struct {
 	Weapon            *int
 	WeaponRaw         string `json:",omitempty"`
 	HealthDamageTaken int    // the HP the game removed (D1)
+	HitGroup          int    `json:",omitempty"` // the game's hit group: 1 head … 7 right leg, 8 neck; 0 generic, 10 gear
 }
 
 // WeaponFire is a shot, swing or throw: demoinfocs' WeaponFire, inferred from weapon state. It misses a
@@ -137,6 +138,19 @@ type WeaponFire struct {
 	Tick    int
 	Shooter *Player
 	Weapon  int
+	// Aim is filled in place at the end of the shot's frame, from the settled snapshot: the shot is dispatched
+	// during the frame's entity update (Core-planning#776). Read it only after the parse.
+	Aim *Aim `json:"-"`
+}
+
+// Aim is a shooter's movement state at the end of a shot's frame.
+type Aim struct {
+	Sampled  bool    // the frame ended with the shooter's pawn present; the other fields are zero otherwise
+	Speed    float64 // horizontal speed, game units per second, when SpeedOK
+	SpeedOK  bool    // a missing sample (no networked velocity, no previous position) is never 0 u/s
+	Airborne bool
+	Ducking  bool
+	Scoped   bool // scoped at this frame or the previous one: a sniper unscopes in the snapshot it fires
 }
 
 // ChickenDeath is an OtherDeath for either of the parser's chicken types.

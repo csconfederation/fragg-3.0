@@ -188,3 +188,31 @@ func TestAverageOnlyBots(t *testing.T) {
 		t.Errorf("averages %+v, want zeros", got)
 	}
 }
+
+// A team's match row has the share of its T rounds with a plant and the average Ts alive at its
+// plants; a team without a T round or a plant keeps 0, not a NaN (Core-planning#774).
+func TestPlantRates(t *testing.T) {
+	plant := func(r *row.Round, alive float64) *row.Round {
+		r.Teams[fact.SideT].TPlants, r.Teams[fact.SideT].TAliveAtPlant = 1, alive
+		return r
+	}
+	rounds := []*row.Round{
+		plant(round(1, row.BuyPistol, row.BuyPistol, true), 5),
+		round(2, row.BuyFull, row.BuyFull, false),
+		plant(round(3, row.BuyFull, row.BuyFull, true), 2),
+		plant(round(4, row.BuyFull, row.BuyFull, true), 4),
+	}
+	for _, r := range rounds {
+		r.Teams[fact.SideT].TR, r.Teams[fact.SideCT].CtR = 1, 1
+	}
+	m, err := Fold(rounds, fact.CS2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := m.Teams["A"]; a.TPlants != 0.75 || a.TAliveAtPlant != 11.0/3 {
+		t.Errorf("A plant rate %v, Ts alive %v; want 0.75, %v", a.TPlants, a.TAliveAtPlant, 11.0/3)
+	}
+	if b := m.Teams["B"]; b.TPlants != 0 || b.TAliveAtPlant != 0 {
+		t.Errorf("B (no T rounds) plant rate %v, Ts alive %v; want 0, 0", b.TPlants, b.TAliveAtPlant)
+	}
+}

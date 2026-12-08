@@ -103,7 +103,21 @@ func Fold(rounds []*row.Round, rules fact.Rules) (*Match, error) {
 			team.Deaths += p.Deaths
 		}
 	}
+	for _, clan := range slices.Sorted(maps.Keys(m.Teams)) {
+		plantRates(m.Teams[clan])
+	}
 	return m, nil
+}
+
+// plantRates turns a team match row's summed plants and Ts alive at them into the share of its T
+// rounds with a plant and the average Ts alive at a plant; with no T round or no plant they stay 0.
+func plantRates(t *row.Team) {
+	if plants := t.TPlants; plants > 0 {
+		t.TAliveAtPlant /= plants
+	}
+	if t.TR > 0 {
+		t.TPlants /= float64(t.TR)
+	}
 }
 
 // accumulate adds a round to the team rows, the players' whole-match and side rows, and the buy

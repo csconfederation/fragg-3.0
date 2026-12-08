@@ -60,3 +60,23 @@ func TestWeaponKeysMatchDemoinfocs(t *testing.T) {
 		}
 	}
 }
+
+// Every firearm (pistols, SMGs, heavy, rifles: equipment classes 1–3) has timings, and only firearms do.
+func TestGunsAreTheFirearms(t *testing.T) {
+	firearms := map[string]bool{}
+	for eq, name := range weapons {
+		if eq < 400 {
+			firearms[name] = true
+		}
+	}
+	for name := range guns {
+		if !firearms[name] {
+			t.Errorf("guns has %q, not a firearm", name)
+		}
+	}
+	for name := range firearms {
+		if _, ok := guns[name]; !ok {
+			t.Errorf("firearm %q has no timings", name)
+		}
+	}
+}

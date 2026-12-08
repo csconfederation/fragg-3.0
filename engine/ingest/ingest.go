@@ -51,10 +51,13 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 	gs := p.GameState()
 	tick := gs.IngameTick
 	snap := func() fact.Snapshot { return snapshot(p) }
+	shots := newAim(p)
 
 	p.RegisterNetMessageHandler(func(m *msg.CDemoFileHeader) {
+		shots.protocol = int(m.GetPatchVersion())
 		emit(fact.Header{ServerName: m.GetServerName()})
 	})
+	p.RegisterEventHandler(func(events.DataTablesParsed) { shots.track() })
 	p.RegisterNetMessageHandler(func(m *msg.CSVCMsg_ServerInfo) {
 		emit(fact.ServerInfo{Map: m.GetMapName()})
 	})
@@ -62,6 +65,7 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 		emit(fact.RoundStart{Tick: tick(), RoundsPlayed: gs.TotalRoundsPlayed()})
 	})
 	p.RegisterEventHandler(func(events.FrameDone) {
+		shots.frameDone()
 		emit(fact.Frame{Tick: tick(), Frame: p.CurrentFrame(), Sample: snap})
 	})
 	p.RegisterEventHandler(func(events.RoundFreezetimeEnd) {
@@ -122,14 +126,15 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 	p.RegisterEventHandler(func(e events.PlayerHurt) {
 		emit(fact.Hurt{Snapshot: snap(), Player: actor(e.Player), Attacker: actor(e.Attacker),
 			Weapon: equipment(e.Weapon), WeaponRaw: e.WeaponString,
-			HealthDamageTaken: e.HealthDamageTaken})
+			HealthDamageTaken: e.HealthDamageTaken, HitGroup: int(e.HitGroup)})
 	})
 	p.RegisterEventHandler(func(e events.WeaponFire) {
-		f := fact.WeaponFire{Tick: tick(), Shooter: identity(e.Shooter)}
+		f := fact.WeaponFire{Tick: tick(), Shooter: identity(e.Shooter), Aim: &fact.Aim{}}
 		if e.Weapon != nil {
 			f.Weapon = int(e.Weapon.Type)
 		}
 		emit(f)
+		shots.shots = append(shots.shots, pendingShot{f.Aim, e.Shooter})
 	})
 	p.RegisterEventHandler(func(e events.OtherDeath) {
 		if isChicken(e.OtherType) {

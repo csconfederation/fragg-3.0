@@ -66,6 +66,23 @@ type Weapon struct {
 	Damage        int    `json:"damage"`
 	Kills         int    `json:"kills"`
 	HeadshotKills int    `json:"headshotKills"`
+	// v4 aim counters (Core-planning#776). Hits count enemy firearm Hurts by hit group; the others count shots.
+	HitShots      int `json:"hitShots"`
+	HeadHits      int `json:"headHits"`
+	NeckHits      int `json:"neckHits"`
+	ChestHits     int `json:"chestHits"`
+	StomachHits   int `json:"stomachHits"`
+	LeftArmHits   int `json:"leftArmHits"`
+	RightArmHits  int `json:"rightArmHits"`
+	LeftLegHits   int `json:"leftLegHits"`
+	RightLegHits  int `json:"rightLegHits"`
+	OtherHits     int `json:"otherHits"`
+	FirstShots    int `json:"firstShots"`
+	FirstShotHits int `json:"firstShotHits"`
+	SprayShots    int `json:"sprayShots"`
+	SprayHitShots int `json:"sprayHitShots"`
+	CSShots       int `json:"csShots"`
+	CSGoodShots   int `json:"csGoodShots"`
 }
 
 type OtherKill struct {
@@ -75,6 +92,22 @@ type OtherKill struct {
 	Killer   *string `json:"killer"`
 	Weapon   *string `json:"weapon"`
 	Type     string  `json:"type"`
+}
+
+// shotKey is a shot's tick, attacker and weapon: the join between shots and enemy hits.
+type shotKey struct {
+	tick   int
+	actor  uint64
+	weapon string
+}
+
+// shot is a firearm shot in a round. live is before the round was decided.
+type shot struct {
+	key       shotKey
+	w         *Weapon
+	gun       gun
+	live, hit bool
+	aim       *fact.Aim
 }
 
 type weaponKey struct {
@@ -122,6 +155,8 @@ func (s *Stats) weapon(p *fact.Player, name string, r *row.Round) *Weapon {
 func (s *Stats) Round(r *round.Round, rows *row.Round) {
 	deaths := map[int]int{}
 	planted := false
+	var shots []shot
+	hits, fired := map[shotKey]bool{}, map[shotKey]int{}
 	for ordinal, e := range r.Events[:r.Commit] {
 		if e.Dropped {
 			continue
@@ -154,18 +189,41 @@ func (s *Stats) Round(r *round.Round, rows *row.Round) {
 			}
 			s.OtherKills = append(s.OtherKills, c)
 		case fact.Hurt:
-			if e.Dealt {
-				if w := s.weapon(f.Attacker, resolve(f.Weapon, f.WeaponRaw), rows); w != nil {
-					w.Damage += f.HealthDamageTaken
-					w.DamageEvents++
+			if !e.Dealt {
+				continue
+			}
+			name := resolve(f.Weapon, f.WeaponRaw)
+			if w := s.weapon(f.Attacker, name, rows); w != nil {
+				w.Damage += f.HealthDamageTaken
+				w.DamageEvents++
+				if _, firearm := guns[name]; firearm && f.HealthDamageTaken > 0 {
+					w.hit(f.HitGroup)
+					hits[shotKey{f.Tick, round.Actor(f.Attacker), name}] = true
 				}
 			}
 		case fact.WeaponFire:
-			if w := s.weapon(f.Shooter, resolve(&f.Weapon, ""), rows); w != nil {
-				w.Shots++
+			name := resolve(&f.Weapon, "")
+			w := s.weapon(f.Shooter, name, rows)
+			if w == nil {
+				continue
+			}
+			w.Shots++
+			if g, firearm := guns[name]; firearm {
+				k := shotKey{f.Tick, round.Actor(f.Shooter), name}
+				fired[k]++
+				aim := f.Aim
+				if aim != nil && !aim.Sampled {
+					aim = nil
+				}
+				shots = append(shots, shot{key: k, w: w, gun: g, live: e.Before.Phase != round.Decided, aim: aim})
 			}
 		}
 	}
+	for i := range shots {
+		// A hit joins the one shot of its tick, attacker and weapon; a shot hitting several enemies counts once.
+		shots[i].hit = fired[shots[i].key] == 1 && hits[shots[i].key]
+	}
+	aimShots(shots, r.Rules.TickRate)
 }
 
 func makeKill(n, ordinal int, planted bool, c round.Context, f fact.Kill, r *row.Round) Kill {
@@ -209,4 +267,96 @@ func side(p *fact.Player, r *row.Round) *int {
 		return &value
 	}
 	return nil
+}
+
+// hit counts an enemy firearm hit by the game's hit group.
+func (w *Weapon) hit(group int) {
+	switch group {
+	case 1:
+		w.HeadHits++
+	case 2:
+		w.ChestHits++
+	case 3:
+		w.StomachHits++
+	case 4:
+		w.LeftArmHits++
+	case 5:
+		w.RightArmHits++
+	case 6:
+		w.LeftLegHits++
+	case 7:
+		w.RightLegHits++
+	case 8:
+		w.NeckHits++
+	default:
+		w.OtherHits++
+	}
+}
+
+// aimShots counts a round's shots, in order (Core-planning#776). Hit shots count every committed shot; first shots,
+// sprays and counter-strafes only live ones. Times are per player, in ticks at rate.
+func aimShots(shots []shot, rate int) {
+	ticks := func(seconds float64) float64 { return seconds * float64(rate) }
+	last := map[uint64]int{}
+	runs := map[uint64][]shot{}
+	for _, sh := range shots {
+		w, g, a := sh.w, sh.gun, sh.aim
+		if sh.hit {
+			w.HitShots++
+		}
+		if !sh.live {
+			continue
+		}
+		actor := sh.key.actor
+		prev, seen := last[actor]
+		last[actor] = sh.key.tick
+		gap := float64(sh.key.tick - prev)
+		// A burst starts once the weapon has recovered; one that can't fire before recovering (AWP) has no bursts.
+		recovery := g.recoverStand
+		if a != nil && a.Ducking {
+			recovery = g.recoverCrouch
+		}
+		if g.cycle < g.recoverStand && (!seen || gap >= ticks(recovery)) {
+			w.FirstShots++
+			if sh.hit {
+				w.FirstShotHits++
+			}
+		}
+		if a != nil && a.SpeedOK && !a.Airborne && !a.Ducking {
+			w.CSShots++
+			limit := g.maxSpeed
+			if a.Scoped {
+				limit = g.maxSpeedScoped
+			}
+			if a.Speed < 0.34*limit {
+				w.CSGoodShots++
+			}
+		}
+		// A run is one weapon's shots; switching weapons or a gap over 1.5 cycle times ends it.
+		run := runs[actor]
+		if len(run) > 0 && (run[0].key.weapon != sh.key.weapon || gap > ticks(1.5*g.cycle)) {
+			spray(run)
+			run = run[:0]
+		}
+		if g.auto {
+			run = append(run, sh)
+		}
+		runs[actor] = run
+	}
+	for _, run := range runs {
+		spray(run)
+	}
+}
+
+// spray counts a run of a full-auto weapon's shots, each within 1.5 cycle times of the last, when it has 3 or more.
+func spray(run []shot) {
+	if len(run) < 3 {
+		return
+	}
+	for _, sh := range run {
+		sh.w.SprayShots++
+		if sh.hit {
+			sh.w.SprayHitShots++
+		}
+	}
 }

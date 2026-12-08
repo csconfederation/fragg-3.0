@@ -15,9 +15,9 @@ teams	array	[]payload.Team	match	payload.Payload
 tickRate	number	int	match	payload.Payload	
 totalRounds	number	int	match	payload.Payload	
 weapons	array	[]extended.Weapon	match	payload.Payload	
-TAliveAtPlant	number	int	team	row.TeamObjectives	
+TAliveAtPlant	number	float64	team	row.TeamObjectives	
 TImpactPoints	number	float64	team	row.TeamObjectives	team-match=0
-TPlants	number	int	team	row.TeamObjectives	
+TPlants	number	float64	team	row.TeamObjectives	
 TR	number	int	team	row.TeamMeta	
 TRW	number	int	team	row.TeamMeta	
 TWinPoints	number	float64	team	row.TeamObjectives	team-match=0

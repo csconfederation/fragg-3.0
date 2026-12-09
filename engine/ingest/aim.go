@@ -5,8 +5,7 @@ import (
 
 	"github.com/csconfederation/fragg-3.0/engine/fact"
 	dem "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/constants"
+	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -59,7 +58,11 @@ func (a *aim) track() {
 	})
 }
 
-func (a *aim) networked() bool { return a.protocol >= constants.NetworkProtocolAnimGraph2 }
+// networkProtocolAnimGraph2 is demoinfocs' internal NetworkProtocolAnimGraph2: the first patch that networks pawn
+// velocity.
+const networkProtocolAnimGraph2 = 14089
+
+func (a *aim) networked() bool { return a.protocol >= networkProtocolAnimGraph2 }
 
 // frameDone fills the frame's shots' Aim, then records positions for the next frame.
 func (a *aim) frameDone() {

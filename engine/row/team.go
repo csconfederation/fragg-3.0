@@ -62,10 +62,11 @@ type TeamObjectives struct {
 	CtWinPoints    float64 `json:"ctWinPoints"`
 	TImpactPoints  float64 `json:"TImpactPoints"`
 	CtImpactPoints float64 `json:"ctImpactPoints"`
-	// TPlants is the T rounds with a plant; TAliveAtPlant sums the Ts alive at each plant, planter
-	// included, so Stats can show plant rate and average Ts alive at the plant (Core-planning#774).
-	TPlants       int `json:"TPlants"`
-	TAliveAtPlant int `json:"TAliveAtPlant"`
+	// TPlants is the share of the team's T rounds with a plant (0-1) and TAliveAtPlant the average
+	// Ts alive at those plants, planter included (Core-planning#774). A round row has 1 and the Ts
+	// alive at its plant; the fold turns the match row's sums into the rate and the average.
+	TPlants       float64 `json:"TPlants"`
+	TAliveAtPlant float64 `json:"TAliveAtPlant"`
 }
 
 type TeamMeta struct {

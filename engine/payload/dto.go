@@ -53,7 +53,7 @@ type Round struct {
 	Players []*row.Player `json:"players"`
 }
 
-const schemaVersion = 4
+const schemaVersion = 5
 
 // build is the payload for res: teams and score, and with a folded match (m, rounds) its rows, with
 // the constants applied (constants.go).

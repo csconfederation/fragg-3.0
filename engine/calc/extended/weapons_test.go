@@ -3,7 +3,7 @@ package extended
 import (
 	"testing"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 )
 
 func TestWeaponKeysMatchDemoinfocs(t *testing.T) {
@@ -43,6 +43,9 @@ func TestWeaponKeysMatchDemoinfocs(t *testing.T) {
 		common.EqScar20:       "scar20",
 		common.EqG3SG1:        "g3sg1",
 		common.EqZeus:         "taser",
+		common.EqKevlar:       "kevlar",
+		common.EqHelmet:       "assaultsuit",
+		common.EqDefuseKit:    "defuser",
 		common.EqBomb:         "bomb",
 		common.EqKnife:        "knife",
 		common.EqWorld:        "world",

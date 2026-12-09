@@ -77,9 +77,9 @@ func (b *buys) roundEnd() map[uint64]map[int]int {
 	}
 	b.ended = true
 	ends := b.sample(true)
-	for steam := range b.base {
+	for steam, fr := range b.freeze {
 		if _, ok := ends[steam]; !ok {
-			ends[steam] = buySnap{pawn: -1} // disconnected: its buys up to freeze end still count
+			ends[steam] = fr // disconnected: its buys up to freeze end still count
 		}
 	}
 	out := map[uint64]map[int]int{}

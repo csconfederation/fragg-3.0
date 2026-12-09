@@ -29,6 +29,8 @@ func TestBuysNet(t *testing.T) {
 			freeze: &buySnap{1, tab(awp, 3)}, end: buySnap{7, tab(ak, 1)}, want: map[int]int{int(awp): 1, int(ak): 1}},
 		{name: "reconnect without freeze read", base: &buySnap{1, tab(awp, 2)}, end: buySnap{7, tab(ak, 1)},
 			want: map[int]int{int(ak): 1}},
+		{name: "disconnected before round end", base: &buySnap{1, tab(awp, 2)}, freeze: &buySnap{1, tab(awp, 3)},
+			end: buySnap{pawn: -1}, want: map[int]int{int(awp): 1}},
 		{name: "late join, new pawn", firstSeq: 4, end: buySnap{7, tab(ak, 1)}, want: map[int]int{int(ak): 1}},
 		{name: "late join, old pawn", firstSeq: 3, end: buySnap{7, tab(ak, 9)}, want: map[int]int{}},
 	} {

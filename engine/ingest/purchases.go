@@ -42,7 +42,7 @@ func (b *buys) roundStart() {
 	b.ended, b.rebase = false, true
 	clear(b.base)
 	clear(b.freeze)
-	b.sample()
+	b.sample(true)
 }
 
 func (b *buys) gameEvent(name string) {
@@ -56,7 +56,7 @@ func (b *buys) frameDone() {
 		return
 	}
 	b.rebase = false
-	for steam, s := range b.sample() {
+	for steam, s := range b.sample(false) { // as validated: the baseline doesn't mark pawns seen
 		b.base[steam] = s
 	}
 }
@@ -65,7 +65,7 @@ func (b *buys) freezeEnd() {
 	if b.seq == 0 {
 		return
 	}
-	for steam, s := range b.sample() {
+	for steam, s := range b.sample(true) {
 		b.freeze[steam] = s
 	}
 }
@@ -77,7 +77,7 @@ func (b *buys) roundEnd() map[uint64]map[int]int {
 	}
 	b.ended = true
 	out := map[uint64]map[int]int{}
-	for steam, end := range b.sample() {
+	for steam, end := range b.sample(true) {
 		if net := b.net(steam, end); len(net) > 0 {
 			out[steam] = net
 		}
@@ -115,8 +115,8 @@ func (b *buys) net(steam uint64, end buySnap) map[int]int {
 	return net
 }
 
-// sample reads every human T and CT player's table, and records when each pawn was first seen.
-func (b *buys) sample() map[uint64]buySnap {
+// sample reads every human T and CT player's table; mark records when each pawn was first seen.
+func (b *buys) sample(mark bool) map[uint64]buySnap {
 	out := map[uint64]buySnap{}
 	for _, pl := range b.gs.Participants().All() {
 		if pl == nil || pl.Entity() == nil || pl.IsUnknown() || pl.IsBot() || pl.SteamID64() == 0 {
@@ -130,7 +130,7 @@ func (b *buys) sample() map[uint64]buySnap {
 			s = buySnap{pawn: pawn.ID(), table: pl.Purchases()}
 		}
 		k := pawnKey{pl.SteamID64(), s.pawn}
-		if _, ok := b.pawnFirst[k]; !ok {
+		if _, ok := b.pawnFirst[k]; mark && !ok {
 			b.pawnFirst[k] = b.seq
 		}
 		out[pl.SteamID64()] = s

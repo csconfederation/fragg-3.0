@@ -295,6 +295,7 @@ leftArmHits	number	int	weapon	extended.Weapon
 leftLegHits	number	int	weapon	extended.Weapon	
 neckHits	number	int	weapon	extended.Weapon	
 otherHits	number	int	weapon	extended.Weapon	
+purchased	number	int	weapon	extended.Weapon	
 rightArmHits	number	int	weapon	extended.Weapon	
 rightLegHits	number	int	weapon	extended.Weapon	
 shots	number	int	weapon	extended.Weapon	

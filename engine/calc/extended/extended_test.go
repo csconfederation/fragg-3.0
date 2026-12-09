@@ -280,3 +280,30 @@ func TestShotTimingIsPerPlayer(t *testing.T) {
 		t.Fatalf("%+v", s.Weapons())
 	}
 }
+
+func TestPurchases(t *testing.T) {
+	end := func(win bool, buys map[uint64]map[int]int) round.Event {
+		return round.Event{Event: match.Event{Fact: fact.RoundEnd{Purchases: buys}, Win: win}}
+	}
+	events := []round.Event{
+		end(false, map[uint64]map[int]int{1: {fact.EqAWP: 9}}), // not a win: ignored
+		end(true, map[uint64]map[int]int{1: {fact.EqAWP: 1, fact.EqMolotov: 1, 402: 1}, 3: {fact.EqAWP: 1}}),
+		end(true, map[uint64]map[int]int{1: {fact.EqAWP: 1, fact.EqMolotov: 1, 403: 1}}), // cumulative: the last win counts
+		end(true, map[uint64]map[int]int{1: {fact.EqAWP: 5}}),                            // post-commit
+	}
+	// Player 3 has no round row.
+	rows := &row.Round{Players: map[uint64]*row.Player{1: {ID: row.ID{SteamID: "1", Side: 2}}}}
+	s := New()
+	s.Round(&round.Round{Events: events, Commit: 3}, rows)
+	got := map[string]int{}
+	for _, w := range s.Weapons() {
+		if w.SteamID != "1" || w.Side != 2 || w.Shots != 0 {
+			t.Fatalf("weapon row %+v", w)
+		}
+		got[w.Weapon] = w.Purchased
+	}
+	if want := map[string]int{"awp": 1, "fire": 1, "assaultsuit": 1}; len(got) != len(want) ||
+		got["awp"] != 1 || got["fire"] != 1 || got["assaultsuit"] != 1 {
+		t.Fatalf("purchased %v, want %v", got, want)
+	}
+}

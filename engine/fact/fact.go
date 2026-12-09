@@ -89,6 +89,9 @@ type RoundEnd struct {
 	Reason     int
 	WinnerTeam Team
 	LoserTeam  Team
+	// Purchases are each human player's net buys since the round's start, by Steam64 and equipment type
+	// (Core-planning#788).
+	Purchases map[uint64]map[int]int `json:",omitempty"`
 }
 
 // ScoreUpdated is a team's score change; Opponent is read at the same time.

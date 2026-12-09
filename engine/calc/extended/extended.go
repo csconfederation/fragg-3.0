@@ -83,6 +83,8 @@ type Weapon struct {
 	SprayHitShots int `json:"sprayHitShots"`
 	CSShots       int `json:"csShots"`
 	CSGoodShots   int `json:"csGoodShots"`
+	// Purchased counts net buys (v5, Core-planning#788); a bought but unused item has a row with only this set.
+	Purchased int `json:"purchased"`
 }
 
 type OtherKill struct {
@@ -157,12 +159,17 @@ func (s *Stats) Round(r *round.Round, rows *row.Round) {
 	planted := false
 	var shots []shot
 	hits, fired := map[shotKey]bool{}, map[shotKey]int{}
+	var bought map[uint64]map[int]int
 	for ordinal, e := range r.Events[:r.Commit] {
 		if e.Dropped {
 			continue
 		}
 		planted = planted || e.After.Phase == round.PostPlant
 		switch f := e.Fact.(type) {
+		case fact.RoundEnd:
+			if e.Win {
+				bought = f.Purchases // cumulative since the round's start: the last win's counts
+			}
 		case fact.Kill:
 			k := makeKill(r.Num, ordinal, planted, e.Context, f, rows)
 			if k.Enemy {
@@ -224,6 +231,13 @@ func (s *Stats) Round(r *round.Round, rows *row.Round) {
 		shots[i].hit = fired[shots[i].key] == 1 && hits[shots[i].key]
 	}
 	aimShots(shots, r.Rules.TickRate)
+	for steam, items := range bought {
+		for eq, n := range items {
+			if w := s.weapon(&fact.Player{Steam64: steam}, resolve(&eq, ""), rows); w != nil {
+				w.Purchased += n
+			}
+		}
+	}
 }
 
 func makeKill(n, ordinal int, planted bool, c round.Context, f fact.Kill, r *row.Round) Kill {

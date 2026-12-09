@@ -51,6 +51,7 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 	tick := gs.IngameTick
 	snap := func() fact.Snapshot { return snapshot(p) }
 	shots := newAim(p)
+	bought := newBuys(gs)
 
 	p.OnNetMessage(func(m *msg.CDemoFileHeader) {
 		shots.protocol = int(m.GetPatchVersion())
@@ -61,13 +62,16 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 		emit(fact.ServerInfo{Map: m.GetMapName()})
 	})
 	p.On(func(events.RoundStart) {
+		bought.roundStart()
 		emit(fact.RoundStart{Tick: tick(), RoundsPlayed: gs.TotalRoundsPlayed()})
 	})
 	p.On(func(events.FrameDone) {
 		shots.frameDone()
+		bought.frameDone()
 		emit(fact.Frame{Tick: tick(), Frame: p.CurrentFrame(), Sample: snap})
 	})
 	p.On(func(events.RoundFreezetimeEnd) {
+		bought.freezeEnd()
 		emit(fact.FreezeEnd{Snapshot: snap()})
 	})
 	p.On(func(e events.RoundEnd) {
@@ -77,6 +81,7 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 			Reason:     int(e.Reason),
 			WinnerTeam: team(e.WinnerState),
 			LoserTeam:  team(e.LoserState),
+			Purchases:  bought.roundEnd(),
 		})
 	})
 	p.On(func(e events.ScoreUpdated) {
@@ -111,6 +116,7 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 		pendingKill = &f
 	})
 	p.On(func(e events.GenericGameEvent) {
+		bought.gameEvent(e.Name)
 		if e.Name != "player_death" {
 			return
 		}

@@ -43,8 +43,11 @@ var weapons = map[int]string{
 	310: "scar20",        // EqScar20
 	311: "g3sg1",         // EqG3SG1
 	401: "taser",         // EqZeus
+	402: "kevlar",        // EqKevlar
+	403: "assaultsuit",   // EqHelmet: kevlar + helmet, or the helmet upgrade
 	404: "bomb",          // EqBomb
 	405: "knife",         // EqKnife
+	406: "defuser",       // EqDefuseKit
 	407: "world",         // EqWorld
 	414: "fists",         // EqFists
 	415: "breachcharge",  // EqBreachCharge

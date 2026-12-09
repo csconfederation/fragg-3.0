@@ -4,8 +4,7 @@ import (
 	"math"
 
 	"github.com/csconfederation/fragg-3.0/engine/fact"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/constants"
+	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -34,7 +33,7 @@ func observeKill(f *fact.Kill, e events.Kill) {
 		f.VictimAirborne = airborne(pawn)
 		remaining := e.Victim.FlashDurationTimeRemaining().Seconds()
 		f.VictimBlindRemaining = &remaining
-		planting, defusing := e.Victim.IsPlanting, e.Victim.IsDefusing
+		planting, defusing := e.Victim.IsPlanting(), e.Victim.IsDefusing()
 		f.VictimPlanting, f.VictimDefusing = &planting, &defusing
 	}
 }
@@ -65,9 +64,12 @@ func observedPosition(pawn *st.Entity, pos *[3]float64) *[3]float64 {
 	return pos
 }
 
+// invalidEntityHandle is demoinfocs' internal InvalidEntityHandleSource2 (24 handle bits, all set).
+const invalidEntityHandle = 1<<24 - 1
+
 func airborne(pawn *st.Entity) *bool {
 	if ground, ok := prop(pawn, "m_hGroundEntity").(uint64); ok {
-		inAir := ground == constants.InvalidEntityHandleSource2
+		inAir := ground == invalidEntityHandle
 		return &inAir
 	}
 	return nil

@@ -3,7 +3,7 @@ package extended
 import (
 	"testing"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 )
 
 func TestWeaponKeysMatchDemoinfocs(t *testing.T) {

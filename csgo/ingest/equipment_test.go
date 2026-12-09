@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	v4 "github.com/markus-wa/demoinfocs-golang/v4/pkg/demoinfocs/common"
-	v6 "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	v6 "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 )
 
 func TestEquipmentTypesAgree(t *testing.T) {

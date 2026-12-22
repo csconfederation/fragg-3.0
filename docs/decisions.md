@@ -10,7 +10,7 @@ row. Status: **done** (in the parser), **planned** (decided, not yet built), **h
 | D2 | Ship the rewrite once validated, outside the season; superseded by D64 | process | one parser per season |
 | D3 | The old parser port is an oracle only; production goes old to rewrite in one cutover | process | one validated delivery |
 | D4 | The worker stays a separate repo and deploy unit | process | the worker is the rollback unit |
-| D5 | Delete the eco-rating CLI in the final PR | planned | no caller |
+| D5 | Delete the eco-rating CLI in the final PR | done | no caller |
 | D6 | No version metadata in the payload; reversed by D50 | superseded | no consumer then |
 | D7 | Clean payload: every stat Stats stores and nothing else | done | remove structural cruft |
 | D8 | A demo that stops before the match ends is Unfinished (422) | done | incomplete maps must not reach player stats |
@@ -55,7 +55,7 @@ row. Status: **done** (in the parser), **planned** (decided, not yet built), **h
 | D47 | Average time to death keeps its fraction | done | Stats takes a decimal |
 | D48 | The opening-kill rating term scales with rounds played | held | parity until decided |
 | D49 | Counter width (conditional, not needed) | process | no case found |
-| D50 | The engine version is in the payload and on `Match`; reverses D6 | planned | v5 and v6 rows differ |
+| D50 | The engine version is in the payload and on `Match`; reverses D6 | done | v5 and v6 rows differ |
 | D51 | Column renames ship in this release; no alias period | planned | no API stability contract |
 | D52 | The parser cutover waits for the whole stat-layer rebuild | process | one production cutover |
 | D53 | The lifecycle rebuild is in scope | process | the old parser was its only spec |

@@ -155,7 +155,7 @@ With `SurvivalCreditEnabled` false (the default), survival credit is off and con
 
 **Swing** = change in the acting side’s win probability caused by an event.
 
-During live demo parsing, swings flow through `SwingTracker.RecordKill` / `RecordBombPlant` / `RecordBombDefuse` → ledger → `applyLedgerAllocations`.
+During live demo parsing, swings flow through `SwingTracker.RecordKill` / `RecordBombPlant` / `RecordBombDefuse` → ledger → `applyLedger` (`engine/calc/swing/swing.go`).
 
 ### Kills — raw delta and pools
 

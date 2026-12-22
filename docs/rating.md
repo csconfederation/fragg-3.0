@@ -23,7 +23,7 @@ Round start → build RoundState (alive counts, economy, map)
            → allocate pools to players via normalized weights
            → record allocations in ledger
            → at round end: apply residual swing + validate zero-sum
-           → apply ledger allocations to RoundStats.ProbabilitySwing
+           → apply ledger allocations to the player's swing
            → roll up to match totals
            → after all rounds: compute FinalRating
 ```
@@ -34,7 +34,7 @@ Round start → build RoundState (alive counts, economy, map)
 4. Pools are **distributed** to players using normalized weights (economy affects weights, not pool size).
 5. Every allocation is recorded in a per-round **ledger** before updating player stats.
 6. At round end, **residual swing** credits uncaptured conversion value (e.g. entry → save → win).
-7. Per-round swings are summed into `player.ProbabilitySwing`.
+7. Per-round swings are summed into the player's `EcoProbabilitySwing`.
 8. **Final rating** combines average swing per round with ADR, KAST, and optionally KPR/DPR.
 
 The final rating formula is unchanged. Only the swing attribution model changed.
@@ -69,7 +69,7 @@ The state is re-read at every point swing reads win probability, the same points
 
 After every death the equipment re-syncs to the players alive. A sixth player after a join stays
 counted until a death (the table key clamps alive to 5). A plant or defuse after the round is
-decided swings nothing, as the collector skips it. A kill whose delta floors at 0 swings nothing
+decided swings nothing, as the swing calculator skips it. A kill whose delta floors at 0 swings nothing
 but still adds its duel weight to `ecoAdjustedKills`.
 
 ### Win probability
@@ -144,7 +144,7 @@ At round end, `ValidateRoundSwingLedger` checks that `|sum(PlayerSwing)| ≤ Zer
 1. **Event occurs** (kill, plant, defuse, trade reallocation)
 2. **`PoolAllocator`** computes pools and player weights
 3. **Ledger applies** the allocations
-4. **`applyLedger`** in `engine/eco/collector.go` updates `RoundStats.ProbabilitySwing`
+4. **`applyLedger`** in `engine/calc/swing/swing.go` updates the player's `EcoProbabilitySwing`
 5. **Round end:** residual swing applied, ledger validated, stats rolled up
 
 With `SurvivalCreditEnabled` false (the default), survival credit is off and conversion value is handled by end-of-round residual swing.
@@ -155,7 +155,7 @@ With `SurvivalCreditEnabled` false (the default), survival credit is off and con
 
 **Swing** = change in the acting side’s win probability caused by an event.
 
-During live demo parsing, swings flow through `SwingTracker.RecordKill` / `RecordBombPlant` / `RecordBombDefuse` → ledger → `applyLedgerAllocations`.
+During live demo parsing, swings flow through `SwingTracker.RecordKill` / `RecordBombPlant` / `RecordBombDefuse` → ledger → `applyLedger` (`engine/calc/swing/swing.go`).
 
 ### Kills — raw delta and pools
 
@@ -349,7 +349,7 @@ This credits entry players who force saves and penalizes saving players on lost 
 
 ## Part 4: Accumulation to player totals
 
-Each round, per-player `RoundStats.ProbabilitySwing` accumulates via ledger allocations:
+Each round, per-player `EcoProbabilitySwing` accumulates via ledger allocations:
 
 | Source | Sign | SwingReason |
 |--------|------|-------------|
@@ -370,10 +370,6 @@ Each round, per-player `RoundStats.ProbabilitySwing` accumulates via ledger allo
 | Exit frag (ignored) | 0 | `exit_frag_ignored` |
 
 Swing allocations to bots are dropped. CSC demos have no bots.
-
-Debug breakdown fields on `RoundStats` (not used in final rating):
-
-- `KillSwing`, `DeathSwing`, `AssistSwing`, `ObjectiveSwing`, `ResidualSwing`, `ExitFragSwingIgnored`
 
 At round end:
 
@@ -644,4 +640,4 @@ These values drive `GetDuelWinRate()` and therefore killer/victim **economy weig
 
 ### Rating modifier
 
-The KPR/DPR modifier (Part 5) is off: `engine/eco` calls `Derive(p, false)`, so the final rating is swing + ADR + KAST.
+The KPR/DPR modifier (Part 5) is off: `engine/fold/eco.go` calls `ComputeSideRating(..., false)`, so the final rating is swing + ADR + KAST.

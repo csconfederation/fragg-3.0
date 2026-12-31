@@ -31,7 +31,7 @@ func observeKill(f *fact.Kill, e events.Kill) {
 		f.VictimPos = observedPosition(pawn, &f.Victim.Pos)
 		f.VictimEquip = intProp(pawn, "m_unCurrentEquipmentValue")
 		f.VictimAirborne = airborne(pawn)
-		remaining := e.Victim.FlashDurationTimeRemaining().Seconds()
+		remaining := e.Victim.BlindDurationRemaining().Seconds()
 		f.VictimBlindRemaining = &remaining
 		planting, defusing := e.Victim.IsPlanting(), e.Victim.IsDefusing()
 		f.VictimPlanting, f.VictimDefusing = &planting, &defusing

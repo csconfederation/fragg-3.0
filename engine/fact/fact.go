@@ -30,7 +30,7 @@ type Player struct {
 	TeamStateID *int // the ID of the player's team state, nil without one (the oracle compares killer and victim by it)
 	EquipValue  int  // current equipment value
 	Pos         [3]float64
-	// FlashDuration is the player's current flash blindness (seconds), the entity field.
+	// FlashDuration is the full duration (seconds) of the player's current flash, 0 when not blinded.
 	FlashDuration float64
 	// Weapons holds the equipment types the player carries; set for kill victims only.
 	Weapons []int

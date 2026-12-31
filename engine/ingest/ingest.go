@@ -24,7 +24,6 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 	p := dem.NewParser(r,
 		dem.WithIgnorePacketEntitiesPanic(true),
 		dem.WithUserCmdParsing(dem.UserCmdParsingDisabled))
-	defer p.Close()
 
 	var sinkErr error
 	var pendingKill *fact.Kill
@@ -98,7 +97,7 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 	p.On(func(e events.Kill) {
 		f := fact.Kill{Snapshot: snap(), Killer: actor(e.Killer), Victim: actor(e.Victim), Assister: actor(e.Assister),
 			Weapon: equipment(e.Weapon), Headshot: e.IsHeadshot, AssistedFlash: e.AssistedFlash,
-			ThroughSmoke: e.ThroughSmoke, NoScope: e.NoScope, KillerBlind: e.AttackerBlind,
+			ThroughSmoke: e.ThroughSmoke, NoScope: e.NoScope, KillerBlind: e.KillerBlind,
 			Penetrated: e.PenetratedObjects, Distance: float64(e.Distance)}
 		if f.Weapon == nil { // demoinfocs v6 can leave a grenade's weapon unresolved; the oracle dereferences nil
 			unknown := int(common.EqUnknown)
@@ -130,7 +129,7 @@ func Run(ctx context.Context, r io.Reader, sink fact.Sink) (fact.Terminal, error
 		pendingKill = nil
 	})
 	p.On(func(e events.PlayerHurt) {
-		emit(fact.Hurt{Snapshot: snap(), Player: actor(e.Player), Attacker: actor(e.Attacker),
+		emit(fact.Hurt{Snapshot: snap(), Player: actor(e.Victim), Attacker: actor(e.Attacker),
 			Weapon: equipment(e.Weapon), WeaponRaw: e.WeaponString,
 			HealthDamageTaken: e.HealthDamageTaken, HitGroup: int(e.HitGroup)})
 	})
@@ -250,7 +249,7 @@ func player(pl *common.Player, listed bool) fact.Player {
 		Spent:         pl.MoneySpentThisRound(),
 		EquipValue:    pl.EquipmentValueCurrent(),
 		Pos:           [3]float64{pos.X, pos.Y, pos.Z},
-		FlashDuration: float64(pl.FlashDuration()),
+		FlashDuration: pl.BlindDuration().Seconds(),
 	}
 	if pl.TeamState() != nil {
 		id := pl.TeamState().ID()
